@@ -9,6 +9,8 @@
  * Note: X may require login for some profiles since 2023.
  */
 
+import os from 'node:os';
+import path from 'node:path';
 import { createStealthBrowser, humanDelay, simulateMouseMovement } from '../scripts/stealth-template.mjs';
 
 const username = process.argv[2] || 'elonmusk';
@@ -31,7 +33,7 @@ async function scrapeTwitterProfile(username) {
     const title = await page.title();
     if (!title.includes('@')) {
       console.log('Profile not loaded. May require login or be restricted.');
-      await page.screenshot({ path: '/tmp/twitter-blocked.png' });
+      await page.screenshot({ path: path.join(os.tmpdir(), 'twitter-blocked.png') });
       return;
     }
 
@@ -59,11 +61,12 @@ async function scrapeTwitterProfile(username) {
       console.log(`${tweet.text.substring(0, 120)}...\n`);
     });
 
-    await page.screenshot({ path: `/tmp/twitter-${username}.png` });
-    console.log(`Screenshot saved: /tmp/twitter-${username}.png\n`);
+    const out = path.join(os.tmpdir(), `twitter-${username}.png`);
+    await page.screenshot({ path: out });
+    console.log(`Screenshot saved: ${out}\n`);
   } catch (err) {
     console.error('Error:', err.message);
-    await page.screenshot({ path: '/tmp/twitter-error.png' }).catch(() => {});
+    await page.screenshot({ path: path.join(os.tmpdir(), 'twitter-error.png') }).catch(() => {});
   } finally {
     await browser.close();
   }

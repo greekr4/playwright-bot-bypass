@@ -1,6 +1,19 @@
-# playwright-bot-bypass v2.0
+# playwright-bot-bypass v2.2
 
-> Claude Code skill to bypass bot detection using `rebrowser-playwright` with 8 stealth patches.
+> A **Claude Code skill** that wires existing stealth tools — [`rebrowser-playwright`](https://github.com/rebrowser/rebrowser-patches), real headed Chrome, and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver) — into a single, agent-ready bundle.
+
+> **Authorized use only.** For QA, accessibility testing, and research on sites you own or are permitted to test. Respect each site's Terms of Service, `robots.txt`, and applicable law.
+
+## What this skill is (and isn't)
+
+**It is** a *packaging + integration* layer. The hard stealth work lives in upstream projects (see [Credits](#credits)). What this skill adds:
+
+- 🧩 **A one-import factory** — `createStealthBrowser()` returns a ready `{ browser, page }` so an agent doesn't have to rediscover the right combination of `channel:'chrome'` + headed + rebrowser env var + init script.
+- 🎯 **A verified recipe** — *which* knobs to set and, just as important, **which fakes NOT to add**. Measured against 8 detectors: the artifact-strip + Runtime-fix pass; the old hand-rolled `navigator` fakes actively *hurt* (see [How It Works](#how-it-works-3-layers)).
+- 📊 **Reproducible proof** — A/B screenshots + a measured detection-coverage matrix, with honest limits.
+- 🤖 **Agent docs** — [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md) so Claude Code can use and reason about it directly.
+
+**It is NOT** a new stealth engine. It does not author rebrowser-playwright, undetected-chromedriver, or the underlying detection research — it stitches them together and tunes the result.
 
 ## Installation
 
@@ -8,52 +21,63 @@
 npx skills add greekr4/playwright-bot-bypass
 ```
 
-## Features
+## What you get
 
-- Pass bot.sannysoft.com all tests
-- Google search without CAPTCHA
-- Twitter/X scraping without login
-- Real GPU fingerprint (Apple M2, NVIDIA, etc.)
-- 8 fingerprint patches (webdriver, plugins, languages, permissions, canvas, etc.)
-- Human-like behavior simulation (mouse movement, typing delays)
-- Cookie persistence & proxy support
-- Works with Node.js and Python
+- ✅ Passes fingerprint + automation-framework detectors (sannysoft, rebrowser-detector, deviceandbrowserinfo, browserscan, iphey, creepjs) — measured, 9/9 reproducible
+- ✅ Google search without triggering CAPTCHA; public Reddit/YouTube/TikTok/X loads with no bot challenge
+- ✅ Real GPU fingerprint, real Chrome UA, genuine PluginArray — from real headed Chrome, **not** faked in JS
+- ✅ One-import factory + human-like helpers (mouse movement, typing delays), cookie persistence, proxy support
+- ✅ Node.js (`rebrowser-playwright`) and Python (`undetected-chromedriver`) paths
 
-## A/B Test: bluer.co.kr (Real-World Bot Detection)
+## A/B: plain Playwright vs this skill
 
-Tested against [Blue Ribbon Survey](https://www.bluer.co.kr) — a site with active bot protection:
+Measured **2026-06-10** (macOS, Apple Silicon). **A** = default `playwright` (headless bundled Chromium, no stealth). **B** = this skill via `createStealthBrowser()` (headed real Chrome + rebrowser Runtime-fix + Playwright-artifact strip). Same three detectors, same machine.
 
-| Metric | Stealth (this skill) | Normal Playwright |
-|--------|---------------------|-------------------|
-| **HTTP Status** | **200 OK** | **403 Forbidden** |
-| `navigator.webdriver` | `undefined` | `true` |
-| `navigator.plugins` | 3 (patched) | 0 (detected) |
-| `navigator.languages` | `[ko-KR, ko, en-US, en]` | `[en-US]` |
-| `outerWidth - innerWidth` | 16 (real chrome) | 0 (headless) |
-| `chrome.runtime` | Present | Missing |
-| WebGL Renderer | Apple M2 (real GPU) | SwiftShader (software) |
-| User-Agent | Clean Chrome | HeadlessChrome |
+**deviceandbrowserinfo.com — "Are you a bot?"**
 
-### bot.sannysoft.com A/B
-
-| Standard Playwright (Detected) | rebrowser-playwright (Bypassed) |
+| A · plain Playwright | B · this skill |
 |:---:|:---:|
-| ![Detected](ab-test-detected.png) | ![Stealth](ab-test-stealth.png) |
+| ![bot](img/ab-dabi-before.png) | ![human](img/ab-dabi-after.png) |
+| ❌ **"You are a bot!"** (`isBot: true`) | ✅ **"You are human!"** (`isBot: false`) |
 
-## Stealth Patches (8 vectors)
+**bot-detector.rebrowser.net — CDP/automation tests** (rebrowser's own detector)
 
-| # | Patch | Bypasses |
-|---|-------|----------|
-| 1 | `navigator.webdriver` removal | All bot detectors |
-| 2 | `chrome.runtime` object | Cloudflare, sannysoft |
-| 3 | `navigator.plugins` (3 plugins) | Cloudflare Bot Management |
-| 4 | `navigator.languages` (ko-KR, en) | Akamai (cross-checks HTTP header) |
-| 5 | Permissions API normalization | PerimeterX |
-| 6 | `hardwareConcurrency` / `deviceMemory` | Advanced fingerprinters |
-| 7 | `outerWidth` / `outerHeight` offset | Headless detection |
-| 8 | Canvas fingerprint noise | Cloudflare Turnstile |
+| A · plain Playwright | B · this skill |
+|:---:|:---:|
+| ![reds](img/ab-rebrowser-before.png) | ![green](img/ab-rebrowser-after.png) |
+| 🔴 `navigatorWebdriver` (`= true`) | 🟢 all green — `webdriver false`, no `__pwInitScripts`, no Runtime leak |
 
-Plus: `--disable-blink-features=AutomationControlled`, `--no-sandbox`, real Chrome via `channel: 'chrome'`
+**bot.sannysoft.com — fingerprint suite**
+
+| A · plain Playwright | B · this skill |
+|:---:|:---:|
+| ![detected](img/ab-sannysoft-before.png) | ![passed](img/ab-sannysoft-after.png) |
+| Red rows: WebDriver / Chrome / UA = HeadlessChrome / WebGL SwiftShader | All green — real Chrome UA, Apple M2 WebGL, `webdriver false` |
+
+> **Honest scope:** these are *fingerprint + automation-framework* detectors, and B passes them cleanly and repeatably (9/9 runs). This does **not** mean every site is bypassed — IP reputation, behavioral analysis, and login walls (Instagram/Facebook/LinkedIn) are untouched. See **[SKILL.md → Detection Coverage](skills/playwright-bot-bypass/SKILL.md)** for the full measured matrix and the one residual leak (`__playwright_builtins__`) that no current rebrowser version can strip.
+
+## How It Works (3 layers)
+
+The skill's job is to pick the right layers and let them do the work — most evasion is the real browser and the upstream library, not hand-written JS. The skill's own contribution is the **integration**: the artifact-strip init script, auto-setting the rebrowser env var, and *removing* the fakes that backfire.
+
+| Layer | Handles |
+|-------|---------|
+| **rebrowser-playwright + Runtime-fix** (`REBROWSER_PATCHES_RUNTIME_FIX_MODE`, auto-set) | CDP `Runtime.enable` headless leak; reports `webdriver: false` |
+| **`channel:'chrome'` + headed** | real UA, WebGL/GPU, canvas fingerprint, PluginArray, hardware/permission consistency, native `navigator.languages` via `locale` |
+| **artifact strip** (one init script) | deletes `window.__pwInitScripts` / `__playwright*` (the `isPlaywright` signature) every navigation |
+
+v2.2 touches **nothing** on `navigator`. **Removed across v2.1/v2.2** (each faked values inconsistently → net-negative): fake `navigator.plugins`, canvas noise, hardcoded `hardwareConcurrency`/`deviceMemory`, `outerWidth/Height` offset, the permissions override (`Illegal invocation` crash), the `webdriver` delete (made it `undefined` — a tell), and the `navigator.languages` getter (own-property + worker-mismatch tells).
+
+Launch arg: `--disable-blink-features=AutomationControlled`. `--no-sandbox` is **opt-in** (`{ noSandbox: true }`) — a security risk and a bot signal, off by default. Real Chrome via `channel: 'chrome'`.
+
+### Real community sites (single logged-out load, residential IP)
+
+| Site | Result |
+|------|--------|
+| Reddit, YouTube, Pinterest, Threads, X, Quora, TikTok | 🟢 content fully loaded — no bot challenge / CAPTCHA |
+| Instagram, Facebook, LinkedIn | 🟡 content behind the **normal logged-out login modal** — not a bot block / checkpoint / 999 |
+
+None returned a bot challenge — even IG/FB/LinkedIn served the standard human logged-out experience. **Caveat:** one load each on a clean residential IP; at volume those three enforce `datr`/999/rate-limits (IP & account problems this skill does not solve).
 
 ## Quick Start
 
@@ -86,31 +110,33 @@ try {
 createStealthBrowser({
   headless: false,              // Required for stealth (default)
   viewport: { width: 1280, height: 800 },
-  locale: 'ko-KR',             // Browser locale
+  locale: 'ko-KR',             // Browser locale (sets navigator.languages + Accept-Language)
   storageState: './session.json',  // Cookie persistence
-  proxy: { server: 'http://proxy:8080' }  // Proxy support
+  proxy: { server: 'http://proxy:8080' },  // Proxy support
+  noSandbox: false             // Opt-in --no-sandbox (Linux root/CI only)
 });
 ```
 
 #### Manual setup
 
 ```javascript
-import { chromium } from 'rebrowser-playwright';
+// Runtime-fix must be set before importing rebrowser-playwright.
+process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE ??= 'addBinding';
+const { chromium } = await import('rebrowser-playwright');
 
 const browser = await chromium.launch({
   headless: false,
   channel: 'chrome',
-  args: ['--disable-blink-features=AutomationControlled', '--no-sandbox']
+  args: ['--disable-blink-features=AutomationControlled']  // --no-sandbox is opt-in; it's a bot signal
 });
 
-const context = await browser.newContext({
-  locale: 'ko-KR',
-  extraHTTPHeaders: { 'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7' }
-});
+const context = await browser.newContext({ locale: 'ko-KR' }); // sets languages + Accept-Language natively
 
 await context.addInitScript(() => {
-  delete Object.getPrototypeOf(navigator).webdriver;
-  // ... see SKILL.md for full patch list
+  // strip Playwright's main-world signature; touch nothing on navigator
+  for (const k of Object.getOwnPropertyNames(window)) {
+    if (/^__pw|pwInitScripts|playwright/i.test(k)) { try { delete window[k]; } catch {} }
+  }
 });
 
 const page = await context.newPage();
@@ -141,9 +167,9 @@ driver.get('https://google.com')
 | Environment | bot.sannysoft.com | Google Search | bluer.co.kr |
 |-------------|-------------------|---------------|-------------|
 | Standard Playwright | Detected | CAPTCHA | **403** |
-| **rebrowser-playwright (this)** | **Pass** | **Works** | **200** |
+| **This skill** (rebrowser + headed Chrome) | **Pass** | **Works** | **200** |
 | playwright-stealth (Python) | Pass | CAPTCHA | - |
-| **undetected-chromedriver** | **Pass** | **Works** | - |
+| **undetected-chromedriver** (Python path) | **Pass** | **Works** | - |
 
 ## Scripts Included
 
@@ -173,9 +199,20 @@ skills/playwright-bot-bypass/
 |---------|-----|
 | `ERR_MODULE_NOT_FOUND` | Run `npm install rebrowser-playwright` in your script directory |
 | Browser not opening | Verify Chrome: `/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --version` |
-| WebGL shows SwiftShader | Confirm import is from `rebrowser-playwright`, not `playwright` |
+| WebGL shows SwiftShader | You're effectively headless / GPU-less. Run **headed** (`headless: false`) with `channel: 'chrome'` on a machine with a real GPU — SwiftShader is the software fallback, not an import issue |
 | Still getting detected | Add `simulateMouseMovement()` and `humanDelay()` between actions |
 | Process hangs | Ensure `browser.close()` is in a `finally` block |
+
+## Credits
+
+This skill is **glue + tuning** on top of other people's work. All the heavy lifting belongs to:
+
+- **[rebrowser-playwright / rebrowser-patches](https://github.com/rebrowser/rebrowser-patches)** — the patched Playwright that hides the CDP `Runtime.enable` leak and reports `webdriver: false`. The core of the Node.js path.
+- **[undetected-chromedriver](https://github.com/ultrafunkamsterdam/undetected-chromedriver)** (ultrafunkamsterdam) — the Python path.
+- **Real Google Chrome** via Playwright's `channel: 'chrome'` — provides the genuine UA / WebGL / canvas / PluginArray that no JS fake can match.
+- **Detection research & test pages** used to verify this skill: [rebrowser-bot-detector](https://github.com/rebrowser/rebrowser-bot-detector), [bot.sannysoft.com](https://bot.sannysoft.com), [deviceandbrowserinfo.com](https://deviceandbrowserinfo.com), [browserscan.net](https://www.browserscan.net), [CreepJS](https://abrahamjuliot.github.io/creepjs/), and Antoine Vastel's bot pages.
+
+What's original here is the **integration**: the `createStealthBrowser()` factory, the verified v2.2 recipe (the `__pwInitScripts` strip + auto Runtime-fix, and the decision to *remove* counter-productive `navigator` fakes), the measured A/B + coverage matrix, and the agent-facing `SKILL.md`.
 
 ## License
 

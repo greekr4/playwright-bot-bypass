@@ -1,8 +1,8 @@
 {
   "name": "playwright-bot-bypass",
   "displayName": "playwright-bot-bypass",
-  "description": "Bypass bot detection using rebrowser-playwright (Node.js) or undetected-chromedriver (Python). Pass bot.sannysoft.com tests, automate Google without CAPTCHA, and scrape Twitter/X without login (Camofox + Nitter alternative).",
-  "version": "2.0.0",
+  "description": "Bypass bot detection using rebrowser-playwright (Node.js) or undetected-chromedriver (Python). Pass bot.sannysoft.com tests and automate Google without triggering CAPTCHA. Includes a public Twitter/X profile-scrape example (note: X often requires login since 2023). Authorized-use only — respect each site's ToS.",
+  "version": "2.2.0",
   "author": "greekr4",
   "repository": "https://github.com/greekr4/playwright-bot-bypass",
   "license": "MIT",

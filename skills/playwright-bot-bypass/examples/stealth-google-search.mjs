@@ -7,6 +7,8 @@
  * Requires: npm install rebrowser-playwright
  */
 
+import os from 'node:os';
+import path from 'node:path';
 import { createStealthBrowser, humanType, humanDelay, simulateMouseMovement } from '../scripts/stealth-template.mjs';
 
 const searchQuery = process.argv[2] || 'Playwright automation';
@@ -52,11 +54,12 @@ async function stealthGoogleSearch(query) {
       });
     }
 
-    await page.screenshot({ path: '/tmp/google-search-result.png' });
-    console.log('Screenshot saved: /tmp/google-search-result.png\n');
+    const outOk = path.join(os.tmpdir(), 'google-search-result.png');
+    await page.screenshot({ path: outOk });
+    console.log(`Screenshot saved: ${outOk}\n`);
   } catch (err) {
     console.error('Error:', err.message);
-    await page.screenshot({ path: '/tmp/google-search-error.png' }).catch(() => {});
+    await page.screenshot({ path: path.join(os.tmpdir(), 'google-search-error.png') }).catch(() => {});
   } finally {
     await browser.close();
   }

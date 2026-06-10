@@ -7,6 +7,8 @@
  * Requires: npm install rebrowser-playwright playwright
  */
 
+import os from 'node:os';
+import path from 'node:path';
 import { createStealthBrowser } from '../scripts/stealth-template.mjs';
 
 let chromiumStandard;
@@ -54,7 +56,7 @@ try {
       return { webdriver: get('WebDriver'), renderer: get('WebGL Renderer') };
     });
 
-    await pageA.screenshot({ path: '/tmp/ab-test-detected.png' });
+    await pageA.screenshot({ path: path.join(os.tmpdir(), 'ab-test-detected.png') });
   }
 
   // B: Stealth mode (will bypass detection)
@@ -80,7 +82,7 @@ try {
     return { webdriver: get('WebDriver'), renderer: get('WebGL Renderer') };
   });
 
-  await pageB.screenshot({ path: '/tmp/ab-test-stealth.png' });
+  await pageB.screenshot({ path: path.join(os.tmpdir(), 'ab-test-stealth.png') });
 
   // Results
   console.log('\n' + '='.repeat(45));
@@ -91,7 +93,7 @@ try {
   console.log(`[B] Stealth:   WebDriver=${resultB.webdriver}`);
   console.log(`               Renderer=${resultB.renderer}`);
   console.log('='.repeat(45));
-  console.log('\nScreenshots: /tmp/ab-test-detected.png, /tmp/ab-test-stealth.png\n');
+  console.log(`\nScreenshots: ${path.join(os.tmpdir(), 'ab-test-detected.png')}, ${path.join(os.tmpdir(), 'ab-test-stealth.png')}\n`);
 
 } catch (err) {
   console.error('Error:', err.message);

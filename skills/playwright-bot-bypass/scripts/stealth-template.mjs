@@ -1,27 +1,71 @@
 #!/usr/bin/env node
 /**
- * Stealth Browser Template v2
- * Reusable template for bot-detection-free browser automation
+ * Stealth Browser Template v2.2
+ * Reusable factory for bot-detection-resistant browser automation.
  *
- * Patches: webdriver, chrome.runtime, plugins, languages, permissions,
- *          hardwareConcurrency, outerWidth/Height, canvas noise
+ * Design principle: with `channel: 'chrome'` + headed mode (both mandated here)
+ * real Chrome already supplies a genuine User-Agent, WebGL/GPU renderer, canvas
+ * fingerprint, PluginArray, and self-consistent permission/hardware values.
+ * rebrowser-playwright additionally hides the CDP `Runtime.enable` headless tell.
+ * So this template adds ONLY two things on top of that real environment:
+ *   1. strips Playwright's main-world artifacts (`window.__pwInitScripts` etc.),
+ *      the deterministic signature detectors key on for `isPlaywright`;
+ *   2. enables rebrowser's Runtime-fix (env var, set below before import).
+ * It touches NOTHING on `navigator` — hand-rolled fakes (PluginArray, canvas
+ * noise, hardcoded hardwareConcurrency, a permissions override, a webdriver
+ * delete, a languages getter) were removed across v2.1/v2.2 because each created
+ * a detectable inconsistency (verified against bot-detector.rebrowser.net,
+ * deviceandbrowserinfo.com, browserscan.net — all green after the cleanup).
+ *
+ * MEASURED 2026-06-10 (macOS, headed Chrome): passes bot.sannysoft.com,
+ * bot-detector.rebrowser.net (0 red), deviceandbrowserinfo ("human"),
+ * browserscan ("Normal"). Does NOT defeat IP-reputation / behavioral / login
+ * walls, and `window.__playwright_builtins__` (a separate, non-configurable
+ * Playwright global) cannot be stripped — see SKILL.md "Detection Coverage".
  *
  * Usage:
  *   import { createStealthBrowser, humanDelay, humanType, simulateMouseMovement } from './stealth-template.mjs';
  *   const { browser, context, page } = await createStealthBrowser();
+ *
+ * Authorized-use only: respect each site's Terms of Service, robots.txt, and
+ * applicable law. Intended for QA, accessibility testing, and research.
  */
 
-import { chromium } from 'rebrowser-playwright';
+import { pathToFileURL } from 'node:url';
+
+// rebrowser's Runtime.enable fix must be configured BEFORE the library is
+// imported. Default it to 'addBinding' (keeps main-world access while hiding
+// the CDP leak) unless the caller already set it. Then import dynamically.
+process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE ??= 'addBinding';
+const { chromium } = await import('rebrowser-playwright');
+
+// Init script (runs at document_start in the page) that removes Playwright's
+// main-world signature objects. Defined as a string-free function so Playwright
+// serializes it for injection. Verified to flip isPlaywright true->false.
+function stripPlaywrightArtifacts() {
+  const hide = (k) => {
+    try { delete window[k]; } catch { /* non-configurable */ }
+    if (Object.prototype.hasOwnProperty.call(window, k)) {
+      try { Object.defineProperty(window, k, { get: () => undefined, configurable: true }); } catch { /* sealed */ }
+    }
+  };
+  for (const k of Object.getOwnPropertyNames(window)) {
+    if (/^__pw|pwInitScripts|playwright/i.test(k)) hide(k);
+  }
+  // window.chrome presence for the rare headless fallback (no-op in real Chrome).
+  if (!window.chrome) window.chrome = {};
+}
 
 /**
- * Create a stealth browser instance that bypasses bot detection
+ * Create a stealth browser instance.
  * @param {Object} options
  * @param {boolean} options.headless - Run headed (default: false, required for stealth)
  * @param {Object} options.viewport - Viewport size (default: { width: 1280, height: 800 })
- * @param {string} options.userAgent - Custom user agent (optional)
- * @param {string} options.locale - Browser locale (default: 'ko-KR')
+ * @param {string} options.userAgent - Custom user agent (optional; defaults to real Chrome UA)
+ * @param {string} options.locale - Browser locale (default: 'ko-KR'); sets navigator.languages + Accept-Language natively & consistently
  * @param {string} options.storageState - Path to saved session state for cookie persistence (optional)
  * @param {Object} options.proxy - Proxy config { server, username?, password? } (optional)
+ * @param {boolean} options.noSandbox - Add --no-sandbox (opt-in: needed for Linux root/CI, but is itself a bot signal — off by default)
  * @returns {Promise<{browser, context, page}>}
  */
 export async function createStealthBrowser(options = {}) {
@@ -31,102 +75,35 @@ export async function createStealthBrowser(options = {}) {
     userAgent = null,
     locale = 'ko-KR',
     storageState = null,
-    proxy = null
+    proxy = null,
+    noSandbox = false
   } = options;
 
   const launchOptions = {
     headless,
     channel: 'chrome',
-    args: [
-      '--disable-blink-features=AutomationControlled',
-      '--no-sandbox'
-    ]
+    args: ['--disable-blink-features=AutomationControlled']
   };
+  // --no-sandbox is a security risk AND an automation signal; opt in only when
+  // the environment requires it (e.g. running as root in Linux CI).
+  if (noSandbox) launchOptions.args.push('--no-sandbox');
   if (proxy) launchOptions.proxy = proxy;
 
   const browser = await chromium.launch(launchOptions);
 
-  const contextOptions = {
-    viewport,
-    locale,
-    extraHTTPHeaders: {
-      'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7'
-    }
-  };
+  // `locale` sets BOTH navigator.languages and the Accept-Language header
+  // natively and consistently (main thread + workers) — which is why we no
+  // longer override navigator.languages in JS (that created an own-property /
+  // worker-mismatch tell).
+  const contextOptions = { viewport, locale };
   if (userAgent) contextOptions.userAgent = userAgent;
   if (storageState) contextOptions.storageState = storageState;
 
   const context = await browser.newContext(contextOptions);
 
-  // ── Stealth patches ──────────────────────────────────────
-  await context.addInitScript(() => {
-    // 1. Remove webdriver property
-    delete Object.getPrototypeOf(navigator).webdriver;
-
-    // 2. chrome.runtime
-    if (!window.chrome) window.chrome = {};
-    if (!window.chrome.runtime) {
-      window.chrome.runtime = {
-        PlatformOs: { MAC: 'mac', WIN: 'win', ANDROID: 'android', CROS: 'cros', LINUX: 'linux', OPENBSD: 'openbsd' },
-        PlatformArch: { ARM: 'arm', X86_32: 'x86-32', X86_64: 'x86-64' },
-        PlatformNaclArch: { ARM: 'arm', X86_32: 'x86-32', X86_64: 'x86-64' },
-        RequestUpdateCheckStatus: { THROTTLED: 'throttled', NO_UPDATE: 'no_update', UPDATE_AVAILABLE: 'update_available' },
-        OnInstalledReason: { INSTALL: 'install', UPDATE: 'update', CHROME_UPDATE: 'chrome_update', SHARED_MODULE_UPDATE: 'shared_module_update' },
-        OnRestartRequiredReason: { APP_UPDATE: 'app_update', OS_UPDATE: 'os_update', PERIODIC: 'periodic' }
-      };
-    }
-
-    // 3. navigator.plugins (Cloudflare checks this)
-    Object.defineProperty(navigator, 'plugins', {
-      get: () => {
-        const arr = [
-          { name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
-          { name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '' },
-          { name: 'Native Client', filename: 'internal-nacl-plugin', description: '' }
-        ];
-        arr.forEach(p => p.__proto__ = Plugin.prototype); // each item must be Plugin-typed too
-        arr.__proto__ = PluginArray.prototype;
-        return arr;
-      }
-    });
-
-    // 4. navigator.languages (cross-checked with Accept-Language header)
-    Object.defineProperty(navigator, 'languages', {
-      get: () => ['ko-KR', 'ko', 'en-US', 'en']
-    });
-
-    // 5. Permissions API (PerimeterX checks this)
-    const originalQuery = window.navigator.permissions.query;
-    window.navigator.permissions.query = (parameters) =>
-      parameters.name === 'notifications'
-        ? Promise.resolve({ state: Notification.permission })
-        : originalQuery(parameters);
-
-    // 6. hardwareConcurrency & deviceMemory
-    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
-    Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });
-
-    // 7. outerWidth/outerHeight (headless has outer === inner)
-    Object.defineProperty(window, 'outerWidth', { get: () => window.innerWidth + 16 });
-    Object.defineProperty(window, 'outerHeight', { get: () => window.innerHeight + 88 });
-
-    // 8. Canvas fingerprint noise
-    const _getContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      const ctx = _getContext.call(this, type, ...args);
-      if (type === '2d' && ctx) {
-        const _getImageData = ctx.getImageData.bind(ctx);
-        ctx.getImageData = function (x, y, w, h) {
-          const data = _getImageData(x, y, w, h);
-          for (let i = 0; i < data.data.length; i += 400) {
-            data.data[i] ^= 1;
-          }
-          return data;
-        };
-      }
-      return ctx;
-    };
-  });
+  // Strip Playwright's main-world artifacts on every navigation. This is the
+  // ONLY init script — it touches nothing on navigator.
+  await context.addInitScript(stripPlaywrightArtifacts);
 
   const page = await context.newPage();
 
@@ -134,7 +111,7 @@ export async function createStealthBrowser(options = {}) {
 }
 
 /**
- * Save session state for cookie persistence
+ * Save session state for cookie persistence.
  * @param {BrowserContext} context
  * @param {string} path - File path to save state
  */
@@ -143,7 +120,7 @@ export async function saveSession(context, path) {
 }
 
 /**
- * Add human-like delays between actions
+ * Add a human-like random delay between actions.
  * @param {number} min - Minimum delay in ms
  * @param {number} max - Maximum delay in ms
  */
@@ -155,7 +132,7 @@ export function humanDelay(min = 100, max = 500) {
 }
 
 /**
- * Type text with human-like speed
+ * Type text with human-like speed.
  * @param {Page} page - Playwright page
  * @param {string} selector - Element selector
  * @param {string} text - Text to type
@@ -169,8 +146,8 @@ export async function humanType(page, selector, text) {
 }
 
 /**
- * Simulate natural mouse movement on the page
- * Helps avoid Cloudflare Turnstile detection
+ * Simulate natural mouse movement on the page.
+ * Helps avoid Cloudflare Turnstile behavioral detection.
  * @param {Page} page
  * @param {number} moves - Number of movements (default: random 5-10)
  */
@@ -186,9 +163,9 @@ export async function simulateMouseMovement(page, moves) {
   }
 }
 
-// CLI: Run directly to test
-const scriptPath = process.argv[1]?.replace(/\\/g, '/');
-if (import.meta.url === `file://${scriptPath}` || import.meta.url === `file:///${scriptPath}`) {
+// CLI: run this file directly to open a stealth browser at bot.sannysoft.com.
+// pathToFileURL handles spaces / non-ASCII / Windows paths correctly.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   console.log('Testing stealth browser...');
   const { browser, page } = await createStealthBrowser();
 

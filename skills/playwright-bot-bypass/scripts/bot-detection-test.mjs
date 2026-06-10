@@ -7,6 +7,8 @@
  * Requires: npm install rebrowser-playwright
  */
 
+import os from 'node:os';
+import path from 'node:path';
 import { createStealthBrowser } from './stealth-template.mjs';
 
 async function testBotDetection() {
@@ -80,11 +82,12 @@ async function testBotDetection() {
     }
     console.log('='.repeat(45) + '\n');
 
-    await page.screenshot({ path: '/tmp/bot-detection-result.png' });
-    console.log('Screenshot saved: /tmp/bot-detection-result.png\n');
+    const outOk = path.join(os.tmpdir(), 'bot-detection-result.png');
+    await page.screenshot({ path: outOk });
+    console.log(`Screenshot saved: ${outOk}\n`);
   } catch (err) {
     console.error('Error:', err.message);
-    await page.screenshot({ path: '/tmp/bot-detection-error.png' }).catch(() => {});
+    await page.screenshot({ path: path.join(os.tmpdir(), 'bot-detection-error.png') }).catch(() => {});
   } finally {
     await browser.close();
   }
