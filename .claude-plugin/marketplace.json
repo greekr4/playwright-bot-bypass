@@ -1,0 +1,33 @@
+{
+  "name": "playwright-bot-bypass",
+  "owner": {
+    "name": "greekr4",
+    "url": "https://github.com/greekr4"
+  },
+  "description": "Stealth browser automation — bypass bot detection with rebrowser-playwright / undetected-chromedriver.",
+  "plugins": [
+    {
+      "name": "playwright-bot-bypass",
+      "source": "./",
+      "description": "Reduce bot detection using rebrowser-playwright + real headed Chrome. Passes fingerprint checkers (bot.sannysoft.com, areyouheadless) and avoids triggering CAPTCHAs. Includes a Python undetected-chromedriver path. Authorized-use only.",
+      "version": "2.2.0",
+      "author": {
+        "name": "greekr4"
+      },
+      "homepage": "https://github.com/greekr4/playwright-bot-bypass",
+      "repository": "https://github.com/greekr4/playwright-bot-bypass",
+      "license": "MIT",
+      "category": "automation",
+      "keywords": [
+        "playwright",
+        "bot-detection",
+        "stealth",
+        "captcha-bypass",
+        "web-scraping",
+        "automation",
+        "rebrowser",
+        "undetected-chromedriver"
+      ]
+    }
+  ]
+}

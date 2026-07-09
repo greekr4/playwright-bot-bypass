@@ -1,6 +1,6 @@
 # playwright-bot-bypass v2.2
 
-> A **Claude Code skill** that wires existing stealth tools — [`rebrowser-playwright`](https://github.com/rebrowser/rebrowser-patches), real headed Chrome, and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver) — into a single, agent-ready bundle.
+> A **Claude Code plugin** (bundling a single skill) that wires existing stealth tools — [`rebrowser-playwright`](https://github.com/rebrowser/rebrowser-patches), real headed Chrome, and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver) — into a single, agent-ready bundle.
 
 > **Authorized use only.** For QA, accessibility testing, and research on sites you own or are permitted to test. Respect each site's Terms of Service, `robots.txt`, and applicable law.
 
@@ -16,6 +16,17 @@
 **It is NOT** a new stealth engine. It does not author rebrowser-playwright, undetected-chromedriver, or the underlying detection research — it stitches them together and tunes the result.
 
 ## Installation
+
+### As a Claude Code plugin (recommended)
+
+```
+/plugin marketplace add greekr4/playwright-bot-bypass
+/plugin install playwright-bot-bypass@playwright-bot-bypass
+```
+
+The first command registers this repo as a marketplace; the second installs the plugin (the `playwright-bot-bypass` skill is auto-discovered). Update later with `/plugin marketplace update playwright-bot-bypass`.
+
+### As a standalone skill
 
 ```
 npx skills add greekr4/playwright-bot-bypass

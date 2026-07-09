@@ -1,0 +1,22 @@
+{
+  "name": "playwright-bot-bypass",
+  "version": "2.2.0",
+  "description": "Bypass bot detection using rebrowser-playwright (Node.js) or undetected-chromedriver (Python). Passes bot.sannysoft.com fingerprint checks and automates Google without triggering CAPTCHA. Authorized-use only — respect each site's ToS.",
+  "author": {
+    "name": "greekr4",
+    "url": "https://github.com/greekr4"
+  },
+  "homepage": "https://github.com/greekr4/playwright-bot-bypass",
+  "repository": "https://github.com/greekr4/playwright-bot-bypass",
+  "license": "MIT",
+  "keywords": [
+    "playwright",
+    "bot-detection",
+    "stealth",
+    "captcha-bypass",
+    "web-scraping",
+    "automation",
+    "rebrowser",
+    "undetected-chromedriver"
+  ]
+}
