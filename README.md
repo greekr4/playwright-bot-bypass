@@ -1,5 +1,10 @@
 # playwright-bot-bypass v2.2
 
+[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://github.com/greekr4/playwright-bot-bypass)
+[![version](https://img.shields.io/badge/version-2.2.0-blue)](https://github.com/greekr4/playwright-bot-bypass/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![detectors](https://img.shields.io/badge/bot%20detectors-8%2F8%20pass-brightgreen)](skills/playwright-bot-bypass/SKILL.md)
+
 > A **Claude Code plugin** (bundling a single skill) that wires existing stealth tools — [`rebrowser-playwright`](https://github.com/rebrowser/rebrowser-patches), real headed Chrome, and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver) — into a single, agent-ready bundle.
 
 > **Authorized use only.** For QA, accessibility testing, and research on sites you own or are permitted to test. Respect each site's Terms of Service, `robots.txt`, and applicable law.
