@@ -63,14 +63,16 @@ async function testBotDetection() {
       ['Chrome', results.chrome],
       ['Plugins', results.plugins],
       ['Languages', results.languages],
-      ['WebGL Vendor', results.webglVendor],
-      ['WebGL Renderer', results.webglRenderer]
+      // WebGL rows are informational on bot.sannysoft.com (never colored
+      // pass/fail), so they are reported but excluded from the pass/fail tally.
+      ['WebGL Vendor', results.webglVendor, true],
+      ['WebGL Renderer', results.webglRenderer, true]
     ];
 
     let allPassed = true;
-    for (const [name, result] of tests) {
-      const status = result.passed ? 'PASS' : 'FAIL';
-      if (!result.passed) allPassed = false;
+    for (const [name, result, informational] of tests) {
+      const status = informational ? 'INFO' : (result.passed ? 'PASS' : 'FAIL');
+      if (!informational && !result.passed) allPassed = false;
       console.log(`[${status}] ${name.padEnd(20)} ${result.value.substring(0, 50)}`);
     }
 

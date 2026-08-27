@@ -1,6 +1,6 @@
 {
   "name": "playwright-bot-bypass",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "type": "module",
   "description": "Bypass bot detection using rebrowser-playwright with stealth patches",
   "scripts": {
