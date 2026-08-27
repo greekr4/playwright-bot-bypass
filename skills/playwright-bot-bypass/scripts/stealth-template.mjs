@@ -17,8 +17,9 @@
  * a detectable inconsistency (verified against bot-detector.rebrowser.net,
  * deviceandbrowserinfo.com, browserscan.net — all green after the cleanup).
  *
- * MEASURED 2026-06-10 (macOS, headed Chrome): passes bot.sannysoft.com,
- * bot-detector.rebrowser.net (0 red), deviceandbrowserinfo ("human"),
+ * MEASURED 2026-06-10, re-verified 2026-08-27 (macOS, headed Chrome): passes
+ * bot.sannysoft.com, bot-detector.rebrowser.net (runtime-enable leak clean),
+ * deviceandbrowserinfo ("human", with default null locale — see note above),
  * browserscan ("Normal"). Does NOT defeat IP-reputation / behavioral / login
  * walls, and `window.__playwright_builtins__` (a separate, non-configurable
  * Playwright global) cannot be stripped — see SKILL.md "Detection Coverage".
@@ -62,7 +63,7 @@ function stripPlaywrightArtifacts() {
  * @param {boolean} options.headless - Run headed (default: false, required for stealth)
  * @param {Object} options.viewport - Viewport size (default: { width: 1280, height: 800 })
  * @param {string} options.userAgent - Custom user agent (optional; defaults to real Chrome UA)
- * @param {string} options.locale - Browser locale (default: 'ko-KR'); sets navigator.languages + Accept-Language natively & consistently
+ * @param {string} options.locale - Browser locale (default: null = keep real Chrome languages). Emulating a locale overrides navigator.languages + Accept-Language on the MAIN thread only; workers keep Chrome's real list, so it reintroduces a main/worker mismatch that some detectors (deviceandbrowserinfo) flag. Leave null for best stealth; set it only when a site needs a specific language.
  * @param {string} options.storageState - Path to saved session state for cookie persistence (optional)
  * @param {Object} options.proxy - Proxy config { server, username?, password? } (optional)
  * @param {boolean} options.noSandbox - Add --no-sandbox (opt-in: needed for Linux root/CI, but is itself a bot signal — off by default)
@@ -73,7 +74,7 @@ export async function createStealthBrowser(options = {}) {
     headless = false,
     viewport = { width: 1280, height: 800 },
     userAgent = null,
-    locale = 'ko-KR',
+    locale = null,
     storageState = null,
     proxy = null,
     noSandbox = false
@@ -91,11 +92,14 @@ export async function createStealthBrowser(options = {}) {
 
   const browser = await chromium.launch(launchOptions);
 
-  // `locale` sets BOTH navigator.languages and the Accept-Language header
-  // natively and consistently (main thread + workers) — which is why we no
-  // longer override navigator.languages in JS (that created an own-property /
-  // worker-mismatch tell).
-  const contextOptions = { viewport, locale };
+  // Locale is left unset by default. An emulated `locale` overrides
+  // navigator.languages + Accept-Language on the MAIN thread only; workers keep
+  // real Chrome's language list, producing a main/worker mismatch that
+  // deviceandbrowserinfo flags as `hasInconsistentWorkerValues`. Keeping the
+  // real environment untouched makes both threads report the same list. Opt in
+  // only when a site needs a specific language and worker checks don't matter.
+  const contextOptions = { viewport };
+  if (locale) contextOptions.locale = locale;
   if (userAgent) contextOptions.userAgent = userAgent;
   if (storageState) contextOptions.storageState = storageState;
 

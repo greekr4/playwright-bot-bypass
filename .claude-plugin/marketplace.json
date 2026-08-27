@@ -10,7 +10,7 @@
       "name": "playwright-bot-bypass",
       "source": "./",
       "description": "Reduce bot detection using rebrowser-playwright + real headed Chrome. Passes fingerprint checkers (bot.sannysoft.com, areyouheadless) and avoids triggering CAPTCHAs. Includes a Python undetected-chromedriver path. Authorized-use only.",
-      "version": "2.2.1",
+      "version": "2.2.2",
       "author": {
         "name": "greekr4"
       },
