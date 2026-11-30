@@ -4,9 +4,11 @@
 [![Codex · Cursor](https://img.shields.io/badge/Codex%20·%20Cursor-skill-000000)](https://skills.sh)
 [![version](https://img.shields.io/badge/version-2.3.0-blue)](https://github.com/greekr4/playwright-bot-bypass/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![detectors](https://img.shields.io/badge/bot%20detectors-8%2F8%20pass-brightgreen)](skills/playwright-bot-bypass/SKILL.md)
+[![detectors](https://img.shields.io/badge/fingerprint%20detectors-chrome%206%20%2F%20moli%205%20pass-brightgreen)](skills/playwright-bot-bypass/SKILL.md)
 
-**Undetected browser automation that passes 8/8 bot detectors** — with a *real* headed Chrome instead of fragile JS fakes. Glue + tuning over [`patchright`](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) (the actively maintained Playwright fork — rebrowser-patches went stale in 2024) and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver), shipped as a one-import `createStealthBrowser()` and an agent skill. v2.3 adds a second engine: connect to a [Moli](https://github.com/lexmount/moli) CDP server for headless runs and a non-Chromium fingerprint.
+**Browser automation that passed 6 fingerprint detectors on real Chrome and 5 on the Moli engine** (measured 2026-11-30: sannysoft, deviceandbrowserinfo, browserscan, CreepJS and selenium-detector on both engines, plus iphey on Chrome). It uses a *real* headed Chrome instead of fragile JS fakes. Glue + tuning over [`patchright`](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) (the actively maintained Playwright fork — rebrowser-patches went stale in 2024) and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver), shipped as a one-import `createStealthBrowser()` and an agent skill. v2.3 adds a second engine: connect to a [Moli](https://github.com/lexmount/moli) CDP server for headless runs and a non-Chromium fingerprint.
+
+It is **not** fully undetected: on patchright, `bot-detector.rebrowser.net` shows 2 red on the Chrome engine (`documentInterception`, `storagePartitioning`), and behavioral/CAPTCHA gates (Cloudflare Turnstile on nowsecure.nl, Google/Reddit reCAPTCHA) are not bypassed. `arh.../areyouheadless` returned HTTP 502 and iphey on Moli did not finish, so neither was verified today.
 
 <p align="center">
   <img src="img/demo.gif" alt="Same command, same site, side by side: plain Playwright gets 'You are a bot!', while playwright-bot-bypass loads the real page." width="760" />
