@@ -18,14 +18,14 @@
  *     exist at all; it also runs headless, which Chrome-mode cannot. Site
  *     compatibility is lower, and the fingerprint population is different.
  *
- * RE-VERIFIED 2026-11-30 (macOS Apple M2, patchright 1.64.3 + Chrome 158, and
- * Moli 1.1.17): both engines pass every colored bot.sannysoft.com row
- * (webdriver false, real/consistent UA + plugins). rebrowser.net,
- * deviceandbrowserinfo and browserscan were last measured 2026-06-10 on the
- * earlier rebrowser-playwright build and were NOT re-run for the patchright
- * swap — see SKILL.md "Detection Coverage". Does NOT defeat IP-reputation /
- * behavioral / login walls, and `window.__playwright_builtins__` (a separate,
- * non-configurable Playwright global) cannot be stripped.
+ * MEASURED 2026-11-30 (macOS Apple M2, patchright 1.64.3 + Chrome 158): the
+ * Chrome engine passes 6 fingerprint detectors (sannysoft, deviceandbrowserinfo,
+ * browserscan, creepjs, selenium-detector, iphey) with webdriver false and
+ * real/consistent UA + plugins. It does NOT clear rebrowser.net (patchright
+ * trips documentInterception + storagePartitioning), Turnstile/behavioral gates,
+ * or login walls, and `window.__playwright_builtins__` (a separate,
+ * non-configurable Playwright global) cannot be stripped. See SKILL.md
+ * "Detection Coverage".
  *
  * Usage:
  *   import { createStealthBrowser, humanDelay, humanType, simulateMouseMovement } from './stealth-template.mjs';

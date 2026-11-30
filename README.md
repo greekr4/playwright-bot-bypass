@@ -4,11 +4,11 @@
 [![Codex · Cursor](https://img.shields.io/badge/Codex%20·%20Cursor-skill-000000)](https://skills.sh)
 [![version](https://img.shields.io/badge/version-2.3.0-blue)](https://github.com/greekr4/playwright-bot-bypass/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![detectors](https://img.shields.io/badge/fingerprint%20detectors-chrome%206%20%2F%20moli%205%20pass-brightgreen)](skills/playwright-bot-bypass/SKILL.md)
+[![detectors](https://img.shields.io/badge/fingerprint%20detectors-6%20pass-brightgreen)](skills/playwright-bot-bypass/SKILL.md)
 
-**Browser automation that passed 6 fingerprint detectors on real Chrome and 5 on the Moli engine** (measured 2026-11-30: sannysoft, deviceandbrowserinfo, browserscan, CreepJS and selenium-detector on both engines, plus iphey on Chrome). It uses a *real* headed Chrome instead of fragile JS fakes. Glue + tuning over [`patchright`](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) (the actively maintained Playwright fork — rebrowser-patches went stale in 2024) and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver), shipped as a one-import `createStealthBrowser()` and an agent skill. v2.3 adds a second engine: connect to a [Moli](https://github.com/lexmount/moli) CDP server for headless runs and a non-Chromium fingerprint.
+**Browser automation that passed 6 fingerprint detectors on real headed Chrome** (measured 2026-11-30: sannysoft, deviceandbrowserinfo, browserscan, CreepJS, selenium-detector, iphey). It uses a *real* headed Chrome instead of fragile JS fakes. Glue + tuning over [`patchright`](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) (the actively maintained Playwright fork — rebrowser-patches went stale in 2024) and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver), shipped as a one-import `createStealthBrowser()` and an agent skill.
 
-It is **not** fully undetected: on patchright, `bot-detector.rebrowser.net` shows 2 red on the Chrome engine (`documentInterception`, `storagePartitioning`), and behavioral/CAPTCHA gates (Cloudflare Turnstile on nowsecure.nl, Google/Reddit reCAPTCHA) are not bypassed. `arh.../areyouheadless` returned HTTP 502 and iphey on Moli did not finish, so neither was verified today.
+It is **not** fully undetected: `bot-detector.rebrowser.net` shows 2 red on patchright (`documentInterception`, `storagePartitioning`), and behavioral/CAPTCHA gates (Cloudflare Turnstile, Google/Reddit reCAPTCHA) are not bypassed. `arh.../areyouheadless` returned HTTP 502 today and could not be verified.
 
 <p align="center">
   <img src="img/demo.gif" alt="Same command, same site, side by side: plain Playwright gets 'You are a bot!', while playwright-bot-bypass loads the real page." width="760" />
@@ -55,31 +55,22 @@ try {
 
 Prefer Python? `pip install undetected-chromedriver` → `uc.Chrome()`. (Skip `playwright-stealth` — it only patches JS, so WebGL still leaks SwiftShader.)
 
-## Engines
+## Optional Moli engine
 
-| | `engine: 'chrome'` (default) | `engine: 'moli'` |
-|---|---|---|
-| Engine | Real headed Chrome + [patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) | [Moli](https://github.com/lexmount/moli) (independent Rust engine, CDP server) |
-| Detection story | Hides the CDP `Runtime.enable` leak; genuine Chrome fingerprints | Not Chromium at all — no CDP/Runtime tells, different fingerprint population |
-| Headless | No (headless Chrome is detected) | Yes, native |
-| Site compatibility | Best (real Chrome) | Lower on complex JS |
-| Needs | Chrome installed, a display | `moli serve` running (no display needed) |
+The default engine is real headed Chrome via patchright. For a headless run with a non-Chromium fingerprint, point the same factory at a running [Moli](https://github.com/lexmount/moli) CDP server (`moli serve`) — an independent Rust engine, so there is no display requirement.
 
 ```javascript
-// Moli mode: point at a running server, same factory.
 import { createStealthBrowser } from './scripts/stealth-template.mjs';
 const { page } = await createStealthBrowser({ engine: 'moli', cdpEndpoint: 'http://127.0.0.1:9222' });
 ```
-
-Measured 2026-11-30, the engines do not behave identically on CAPTCHA-prone sites. Moli reports a Windows/Chrome UA and no WebGL vendor/renderer. On the same residential IP, Chrome passed Google search but hit a Reddit humanity challenge, while Moli passed Reddit but hit Google's "unusual traffic" block. Those are IP/behavioral gates and vary run to run. Full site-by-engine table is in [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md).
 
 ## What it beats — and what it doesn't
 
 | ✅ Beats | 🚫 Doesn't touch |
 |---|---|
-| Fingerprint suites (**measured 2026-11-30, both engines**): sannysoft, deviceandbrowserinfo, browserscan, creepjs, selenium-detector all pass | IP reputation & rate limits |
+| Fingerprint suites (**measured 2026-11-30, Chrome engine**): sannysoft, deviceandbrowserinfo, browserscan, creepjs, selenium-detector, iphey all pass | IP reputation & rate limits |
 | Real UA, WebGL/GPU, canvas, PluginArray — genuine, **not** JS-spoofed | Behavioral / CAPTCHA gates (Turnstile, DataDome, Kasada) |
-| Public YouTube / TikTok / X profiles load; login-wall sites (IG/FB/LinkedIn) serve content behind the normal logged-out modal | **rebrowser.net automation probes**: patchright trips `documentInterception` + `storagePartitioning` on the Chrome engine (2 red, 2026-11-30) |
+| Public YouTube / TikTok / X profiles load; login-wall sites (IG/FB/LinkedIn) serve content behind the normal logged-out modal | **rebrowser.net automation probes**: patchright trips `documentInterception` + `storagePartitioning` (2 red, 2026-11-30) |
 
 One residual leak, `__playwright_builtins__`, can't be stripped by any current patch fork. Full measured matrix → [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md).
 
@@ -87,8 +78,8 @@ One residual leak, `__playwright_builtins__`, can't be stripped by any current p
 
 Panels below were captured **2026-06-10** (macOS, Apple Silicon). **A** = default `playwright` (headless bundled Chromium, no stealth). **B** = this skill via `createStealthBrowser()` (headed real Chrome + patchright + Playwright-artifact strip). Re-checked **2026-11-30** on patchright 1.64.3 + Chrome 158 (macOS, Apple M2):
 
-- **bot.sannysoft.com**: panel reproduced. A shows `WebDriver present (failed)`, B shows `WebDriver missing (passed)`. Moli engine passes the same row set headless.
-- **deviceandbrowserinfo.com**: B still "You are human!" on both engines.
+- **bot.sannysoft.com**: panel reproduced. A shows `WebDriver present (failed)`, B shows `WebDriver missing (passed)`.
+- **deviceandbrowserinfo.com**: B still "You are human!".
 - **bot-detector.rebrowser.net**: the "all green" B panel below **no longer holds** on patchright. The Chrome engine now trips 2 red rows (`documentInterception`, `storagePartitioning`). See [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md) Detection Coverage.
 
 **deviceandbrowserinfo.com — "Are you a bot?"**

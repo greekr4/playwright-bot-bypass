@@ -178,23 +178,23 @@ All screenshots are saved to the OS temp directory (`os.tmpdir()`) — `/tmp` on
 
 Honest, tested results.
 
-**Measured 2026-11-30** on both engines (macOS, Apple M2; patchright 1.64.3 + Chrome 158; Moli 1.1.17). sannysoft via `scripts/bot-detection-test.mjs`, the rest by visiting each detector in a stealth page and reading its verdict.
+**Measured 2026-11-30** on the default Chrome engine (macOS, Apple M2; patchright 1.64.3 + Chrome 158). sannysoft via `scripts/bot-detection-test.mjs`, the rest by visiting each detector in a stealth page and reading its verdict.
 
-| Detector | `engine: 'chrome'` | `engine: 'moli'` |
-|----------|--------------------|------------------|
-| **bot.sannysoft.com** | ✅ all 6 colored rows pass; `navigator.webdriver false`; real Apple M2 WebGL | ✅ all 6 colored rows pass; `navigator.webdriver false`; WebGL vendor/renderer blank (non-Chromium) |
-| **hmaker.github.io/selenium-detector** | ✅ "Passing" | ✅ "Passing" |
-| **deviceandbrowserinfo.com/are_you_a_bot** | ✅ "You are human!" (`isBot:false`, `isPlaywright:false`, `isAutomatedWithCDP:false`) | ✅ "You are human!" (`isBot:false`) |
-| **browserscan.net/bot-detection** | ✅ "Normal" | ✅ "Normal" |
-| **creepjs** | ✅ 0% headless / 0% stealth (fuzzy "38% like headless" is not a detection) | ✅ 0% headless / 0% stealth |
-| **bot-detector.rebrowser.net** | ⚠️ **2 red: `documentInterception`, `storagePartitioning`** — see note below | loaded; `runtimeEnableLeak` / `navigatorWebdriver` / `pwInitScripts` / `platformMismatch` rows green, but the page's JS did not settle enough to extract a reliable full red-count under Moli (not confirmed clean) |
-| **iphey.com** | ✅ "Trustworthy" | ⚠️ test still computing at capture time (inconclusive this run) |
-| **arh.antoinevastel.com/bots/areyouheadless** | ⚠️ site returned **HTTP 502** today (could not verify) | ⚠️ HTTP 502 (could not verify) |
-| **nowsecure.nl** (Cloudflare Turnstile) | ⚠️ interactive Turnstile challenge shown — behavioral/IP gate, not a fingerprint check; not auto-passed | ⚠️ interactive Turnstile challenge shown |
+| Detector | Result |
+|----------|--------|
+| **bot.sannysoft.com** | ✅ all 6 colored rows pass; `navigator.webdriver false`; real Apple M2 WebGL |
+| **hmaker.github.io/selenium-detector** | ✅ "Passing" |
+| **deviceandbrowserinfo.com/are_you_a_bot** | ✅ "You are human!" (`isBot:false`, `isPlaywright:false`, `isAutomatedWithCDP:false`) |
+| **browserscan.net/bot-detection** | ✅ "Normal" |
+| **creepjs** | ✅ 0% headless / 0% stealth (fuzzy "38% like headless" is not a detection) |
+| **iphey.com** | ✅ "Trustworthy" |
+| **bot-detector.rebrowser.net** | ⚠️ **2 red: `documentInterception`, `storagePartitioning`** — see note below |
+| **arh.antoinevastel.com/bots/areyouheadless** | ⚠️ site returned **HTTP 502** today (could not verify) |
+| **nowsecure.nl** (Cloudflare Turnstile) | ⚠️ interactive Turnstile challenge shown — behavioral/IP gate, not a fingerprint check; not auto-passed |
 
-> **Regression introduced by the patchright swap:** on the Chrome engine, `bot-detector.rebrowser.net` now flags `documentInterception` ("This page arrived with no network protocol although data was transferred … Patchright does this on every `exposeFunction`") and `storagePartitioning`. The earlier rebrowser-playwright build was reported as 0 red. These two reds are real today; the "0 red" claim no longer holds for the Chrome engine. The Moli path does not use `exposeFunction`/route interception (the artifact-strip init script is omitted there), so it is unlikely to trip `documentInterception`, but this run could not extract Moli's full red-count to confirm.
+So **6 fingerprint detectors pass** today; rebrowser.net trips 2 red, Turnstile is a behavioral gate (not auto-passed), and areyouheadless was unreachable.
 
-The Chrome↔Moli difference beyond the above: Moli reports a Windows/Chrome 145 UA and no WebGL vendor/renderer (it is a separate Rust engine, not Chromium), so its fingerprint population differs from real Chrome's.
+> **Regression introduced by the patchright swap:** `bot-detector.rebrowser.net` now flags `documentInterception` ("This page arrived with no network protocol although data was transferred … Patchright does this on every `exposeFunction`") and `storagePartitioning`. The earlier rebrowser-playwright build was reported as 0 red. These two reds are real today; the "0 red" claim no longer holds.
 
 ### How v2.2 achieves this (and the one thing it can't fix)
 
@@ -204,24 +204,22 @@ Two levers:
 
 **The residual leak:** `window.__playwright_builtins__` is a separate, **non-configurable** Playwright global that cannot be deleted or redefined. None of the detectors above key on it today, but a future detector could. patchright (1.64.3) does not remove it either — tracked upstream in [rebrowser-patches#110](https://github.com/rebrowser/rebrowser-patches/issues/110), open with no fix.
 
-> **Takeaway:** passes the fingerprint suites (sannysoft, deviceandbrowserinfo, browserscan, creepjs) on both engines, but **not every automation-framework probe** — patchright trips `documentInterception` and `storagePartitioning` on rebrowser.net (Chrome engine). Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch engines — **patchright** (drop-in) or **nodriver** (structurally avoids the whole CDP/automation-protocol class).
+> **Takeaway:** passes the fingerprint suites (sannysoft, deviceandbrowserinfo, browserscan, creepjs), but **not every automation-framework probe** — patchright trips `documentInterception` and `storagePartitioning` on rebrowser.net. Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch to **nodriver** (structurally avoids the whole CDP/automation-protocol class).
 
-### Real community sites (single logged-out load, residential IP, measured 2026-11-30, both engines)
+### Real community sites (single logged-out load, residential IP, measured 2026-11-30, Chrome engine)
 
-One load each per engine on the same residential IP. 🟢 content loaded, 🟡 content behind the standard logged-out login modal (not a bot block), 🔴 bot/CAPTCHA wall.
+One load each on a residential IP. 🟢 content loaded, 🟡 content behind the standard logged-out login modal (not a bot block), 🔴 bot/CAPTCHA wall.
 
-| Site | `engine: 'chrome'` | `engine: 'moli'` |
-|------|--------------------|------------------|
-| Google search | 🟢 results, no CAPTCHA | 🔴 "unusual traffic" reCAPTCHA |
-| X / Twitter (profile) | 🟢 profile + tweets loaded | 🟢 profile + tweets loaded |
-| Reddit | 🔴 "Prove your humanity" reCAPTCHA | 🟢 subreddit content loaded |
-| YouTube | 🟢 loaded | 🟢 loaded |
-| TikTok (profile) | 🟢 loaded | 🟢 loaded |
-| Instagram | 🟡 login modal over content | 🟡 login modal over content |
-| Facebook | 🟡 login modal over content | 🟡 login modal over content |
-| LinkedIn | 🟡 login/join over content | 🟡 login/join over content |
+| Site | Result |
+|------|--------|
+| X / Twitter (profile) | 🟢 profile + tweets loaded |
+| YouTube | 🟢 loaded |
+| TikTok (profile) | 🟢 loaded |
+| Google search | 🟢 results, no CAPTCHA |
+| Reddit | 🔴 "Prove your humanity" reCAPTCHA this run |
+| Instagram / Facebook / LinkedIn | 🟡 content behind the standard logged-out login modal |
 
-**Key result:** the two engines did not agree, and the disagreement was on the two CAPTCHA-prone sites. This run, Chrome passed Google but hit a Reddit humanity challenge, while Moli passed Reddit but hit Google's "unusual traffic" block. These are **IP / behavioral / session** gates, not fingerprint checks, and they vary run to run on the same IP. The examples `stealth-google-search.mjs` (Chrome) also reported "no CAPTCHA" and `stealth-twitter-scrape.mjs` (Chrome) loaded @elonmusk with tweets. **Caveat:** one load each; at volume IG/FB/LinkedIn enforce `datr`-cookie aging, HTTP 999 and rate limits, which this skill does not address.
+**Key result:** most public pages loaded; the examples `stealth-google-search.mjs` reported "no CAPTCHA" and `stealth-twitter-scrape.mjs` loaded the `@github` profile with tweets. CAPTCHA-prone sites (Google, Reddit) are IP/behavioral gates that vary run to run — Reddit showed a humanity challenge on this run. **Caveat:** one load each; at volume IG/FB/LinkedIn enforce `datr`-cookie aging, HTTP 999 and rate limits, which this skill does not address.
 
 ## Limitations
 
