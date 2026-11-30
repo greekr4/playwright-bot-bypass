@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Stealth Browser Template v3
+ * Stealth Browser Template v2.3
  * Reusable factory for bot-detection-resistant browser automation.
  *
  * Two engines, one API:
@@ -18,12 +18,14 @@
  *     exist at all; it also runs headless, which Chrome-mode cannot. Site
  *     compatibility is lower, and the fingerprint population is different.
  *
- * MEASURED 2026-06-10, re-verified 2026-08-27 (macOS, headed Chrome): passes
- * bot.sannysoft.com, bot-detector.rebrowser.net (runtime-enable leak clean),
- * deviceandbrowserinfo ("human", with default null locale — see note above),
- * browserscan ("Normal"). Does NOT defeat IP-reputation / behavioral / login
- * walls, and `window.__playwright_builtins__` (a separate, non-configurable
- * Playwright global) cannot be stripped — see SKILL.md "Detection Coverage".
+ * RE-VERIFIED 2026-11-30 (macOS Apple M2, patchright 1.64.3 + Chrome 158, and
+ * Moli 1.1.17): both engines pass every colored bot.sannysoft.com row
+ * (webdriver false, real/consistent UA + plugins). rebrowser.net,
+ * deviceandbrowserinfo and browserscan were last measured 2026-06-10 on the
+ * earlier rebrowser-playwright build and were NOT re-run for the patchright
+ * swap — see SKILL.md "Detection Coverage". Does NOT defeat IP-reputation /
+ * behavioral / login walls, and `window.__playwright_builtins__` (a separate,
+ * non-configurable Playwright global) cannot be stripped.
  *
  * Usage:
  *   import { createStealthBrowser, humanDelay, humanType, simulateMouseMovement } from './stealth-template.mjs';
@@ -83,11 +85,12 @@ export async function createStealthBrowser(options = {}) {
 
   // Moli: attach to a running CDP server instead of launching a browser. The
   // server owns headless-ness, profiles and proxies — launch options do not
-  // apply. The __pw artifacts do not exist on Moli, but the strip is harmless.
+  // apply. Moli is not a Playwright-launched Chromium, so the __pw artifacts do
+  // not exist; adding the strip init script here makes every later page.goto
+  // hang on this CDP connection, so it is deliberately omitted.
   if (engine === 'moli') {
     const browser = await chromium.connectOverCDP(cdpEndpoint);
     const context = browser.contexts()[0];
-    await context.addInitScript(stripPlaywrightArtifacts);
     const page = context.pages()[0] ?? await context.newPage();
     return { browser, context, page };
   }
