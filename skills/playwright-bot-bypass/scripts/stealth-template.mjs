@@ -1,21 +1,22 @@
 #!/usr/bin/env node
 /**
- * Stealth Browser Template v2.2
+ * Stealth Browser Template v3
  * Reusable factory for bot-detection-resistant browser automation.
  *
- * Design principle: with `channel: 'chrome'` + headed mode (both mandated here)
- * real Chrome already supplies a genuine User-Agent, WebGL/GPU renderer, canvas
- * fingerprint, PluginArray, and self-consistent permission/hardware values.
- * rebrowser-playwright additionally hides the CDP `Runtime.enable` headless tell.
- * So this template adds ONLY two things on top of that real environment:
- *   1. strips Playwright's main-world artifacts (`window.__pwInitScripts` etc.),
- *      the deterministic signature detectors key on for `isPlaywright`;
- *   2. enables rebrowser's Runtime-fix (env var, set below before import).
- * It touches NOTHING on `navigator` — hand-rolled fakes (PluginArray, canvas
- * noise, hardcoded hardwareConcurrency, a permissions override, a webdriver
- * delete, a languages getter) were removed across v2.1/v2.2 because each created
- * a detectable inconsistency (verified against bot-detector.rebrowser.net,
- * deviceandbrowserinfo.com, browserscan.net — all green after the cleanup).
+ * Two engines, one API:
+ *   - engine: 'chrome' (default) — real headed Chrome + patchright. patchright
+ *     is the actively maintained Playwright fork (rebrowser-patches is stale
+ *     since 2024 and benchmarks identically to vanilla), and it hides the CDP
+ *     `Runtime.enable` leak at the driver level. On top of that real
+ *     environment the template only strips Playwright's main-world artifacts
+ *     (`window.__pwInitScripts` etc.), the signature detectors key on for
+ *     `isPlaywright`. Nothing on `navigator` is faked — hand-rolled fakes were
+ *     removed in v2.1/v2.2 because each created a detectable inconsistency.
+ *   - engine: 'moli' — connect over CDP to a running Moli server
+ *     (`moli serve`, https://github.com/lexmount/moli). Moli is its own engine,
+ *     not Chromium, so the CDP-detection vector and Chrome fingerprints do not
+ *     exist at all; it also runs headless, which Chrome-mode cannot. Site
+ *     compatibility is lower, and the fingerprint population is different.
  *
  * MEASURED 2026-06-10, re-verified 2026-08-27 (macOS, headed Chrome): passes
  * bot.sannysoft.com, bot-detector.rebrowser.net (runtime-enable leak clean),
@@ -34,11 +35,7 @@
 
 import { pathToFileURL } from 'node:url';
 
-// rebrowser's Runtime.enable fix must be configured BEFORE the library is
-// imported. Default it to 'addBinding' (keeps main-world access while hiding
-// the CDP leak) unless the caller already set it. Then import dynamically.
-process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE ??= 'addBinding';
-const { chromium } = await import('rebrowser-playwright');
+const { chromium } = await import('patchright');
 
 // Init script (runs at document_start in the page) that removes Playwright's
 // main-world signature objects. Defined as a string-free function so Playwright
@@ -60,7 +57,9 @@ function stripPlaywrightArtifacts() {
 /**
  * Create a stealth browser instance.
  * @param {Object} options
- * @param {boolean} options.headless - Run headed (default: false, required for stealth)
+ * @param {'chrome'|'moli'} options.engine - Engine: real Chrome via patchright (default) or a Moli CDP server
+ * @param {string} options.cdpEndpoint - Moli's CDP endpoint (default http://127.0.0.1:9222, engine: 'moli' only)
+ * @param {boolean} options.headless - Run headed (default: false, required for stealth; ignored for Moli)
  * @param {Object} options.viewport - Viewport size (default: { width: 1280, height: 800 })
  * @param {string} options.userAgent - Custom user agent (optional; defaults to real Chrome UA)
  * @param {string} options.locale - Browser locale (default: null = keep real Chrome languages). Emulating a locale overrides navigator.languages + Accept-Language on the MAIN thread only; workers keep Chrome's real list, so it reintroduces a main/worker mismatch that some detectors (deviceandbrowserinfo) flag. Leave null for best stealth; set it only when a site needs a specific language.
@@ -71,6 +70,8 @@ function stripPlaywrightArtifacts() {
  */
 export async function createStealthBrowser(options = {}) {
   const {
+    engine = 'chrome',
+    cdpEndpoint = 'http://127.0.0.1:9222',
     headless = false,
     viewport = { width: 1280, height: 800 },
     userAgent = null,
@@ -79,6 +80,17 @@ export async function createStealthBrowser(options = {}) {
     proxy = null,
     noSandbox = false
   } = options;
+
+  // Moli: attach to a running CDP server instead of launching a browser. The
+  // server owns headless-ness, profiles and proxies — launch options do not
+  // apply. The __pw artifacts do not exist on Moli, but the strip is harmless.
+  if (engine === 'moli') {
+    const browser = await chromium.connectOverCDP(cdpEndpoint);
+    const context = browser.contexts()[0];
+    await context.addInitScript(stripPlaywrightArtifacts);
+    const page = context.pages()[0] ?? await context.newPage();
+    return { browser, context, page };
+  }
 
   const launchOptions = {
     headless,

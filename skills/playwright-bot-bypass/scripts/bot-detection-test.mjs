@@ -3,8 +3,8 @@
  * Bot Detection Test Script
  * Tests if the stealth configuration bypasses bot detection
  *
- * Usage: node bot-detection-test.mjs
- * Requires: npm install rebrowser-playwright
+ * Usage: node bot-detection-test.mjs [--engine chrome|moli]
+ * Requires: npm install (patchright), real Chrome; a Moli server for --engine moli
  */
 
 import os from 'node:os';
@@ -12,9 +12,10 @@ import path from 'node:path';
 import { createStealthBrowser } from './stealth-template.mjs';
 
 async function testBotDetection() {
-  console.log('Bot Detection Test Starting...\n');
+  const engine = process.argv.includes('--engine') ? process.argv[process.argv.indexOf('--engine') + 1] : 'chrome';
+  console.log(`Bot Detection Test Starting (engine: ${engine})...\n`);
 
-  const { browser, page } = await createStealthBrowser();
+  const { browser, page } = await createStealthBrowser({ engine });
 
   try {
     console.log('Navigating to bot.sannysoft.com...\n');
@@ -87,9 +88,12 @@ async function testBotDetection() {
     const outOk = path.join(os.tmpdir(), 'bot-detection-result.png');
     await page.screenshot({ path: outOk });
     console.log(`Screenshot saved: ${outOk}\n`);
+
+    process.exit(allPassed ? 0 : 1);
   } catch (err) {
     console.error('Error:', err.message);
     await page.screenshot({ path: path.join(os.tmpdir(), 'bot-detection-error.png') }).catch(() => {});
+    process.exit(1);
   } finally {
     await browser.close();
   }

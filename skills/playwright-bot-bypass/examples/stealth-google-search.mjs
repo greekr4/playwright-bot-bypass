@@ -4,7 +4,7 @@
  * Demonstrates bot-detection-free Google search with human-like typing
  *
  * Usage: node stealth-google-search.mjs "search query"
- * Requires: npm install rebrowser-playwright
+ * Requires: npm install patchright
  */
 
 import os from 'node:os';

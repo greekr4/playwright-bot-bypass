@@ -4,7 +4,7 @@
  * Scrape public Twitter profiles without login
  *
  * Usage: node stealth-twitter-scrape.mjs [username]
- * Requires: npm install rebrowser-playwright
+ * Requires: npm install patchright
  *
  * Note: X may require login for some profiles since 2023.
  */

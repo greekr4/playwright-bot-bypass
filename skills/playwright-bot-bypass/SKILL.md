@@ -1,12 +1,12 @@
 ---
 name: playwright-bot-bypass
-description: This skill should be used when the user asks to "bypass bot detection", "avoid CAPTCHA", "stealth browser automation", "undetected playwright", "bypass Google bot check", "rebrowser-playwright", or needs to automate websites that detect and block bots.
+description: This skill should be used when the user asks to "bypass bot detection", "avoid CAPTCHA", "stealth browser automation", "undetected playwright", "bypass Google bot check", "rebrowser-playwright", "patchright", "moli", or needs to automate websites that detect and block bots.
 version: 2.2.0
 ---
 
 # Playwright Bot Bypass
 
-Reduce bot detection using rebrowser-playwright + real headed Chrome. Passes fingerprint checkers (bot.sannysoft.com, areyouheadless) and avoids triggering CAPTCHAs on Google. **Not** a guaranteed bypass for CDP/runtime-aware enterprise bot managers — see "Detection Coverage" for measured results.
+Reduce bot detection using patchright + real headed Chrome, or connect to a Moli CDP server. Passes fingerprint checkers (bot.sannysoft.com, areyouheadless) and avoids triggering CAPTCHAs on Google. **Not** a guaranteed bypass for CDP/runtime-aware enterprise bot managers — see "Detection Coverage" for measured results.
 
 > **Authorized use only.** This is for QA, accessibility testing, and research on sites you own or are permitted to test. Respect each site's Terms of Service, `robots.txt`, and applicable law. Do not use it to bypass paywalls, abuse rate limits, or scrape against a site's stated wishes.
 
@@ -16,16 +16,16 @@ Evasion comes from **three** layers, not one — most of it is the real browser,
 
 | Detection Point | Standard Playwright (headless) | Defeated by |
 |-----------------|--------------------------------|-------------|
-| CDP / `Runtime.enable` leak | Present (headless tell) | **rebrowser + `REBROWSER_PATCHES_RUNTIME_FIX_MODE`** (auto-set) |
+| CDP / `Runtime.enable` leak | Present (headless tell) | **patchright** (baked into the driver) |
 | `window.__pwInitScripts` (`isPlaywright`) | Present | **artifact strip** (init script deletes it every nav) |
-| `navigator.webdriver` | `true` | **rebrowser** (reports `false`; we do NOT delete it — `undefined` is itself a tell) |
+| `navigator.webdriver` | `true` | **patchright** (reports `false`; we do NOT delete it — `undefined` is itself a tell) |
 | WebGL Renderer | SwiftShader (software) | **`channel:'chrome'` + headed mode** (real GPU) |
 | User Agent | Contains "HeadlessChrome" | **`channel:'chrome'`** (real Chrome UA) — no JS override |
 | Canvas fingerprint | Software-rendered tell | **headed real Chrome** (genuine GPU canvas) — no JS noise |
 | `navigator.plugins` | Empty array | **headed real Chrome** (genuine PluginArray) — no JS fake |
 | `navigator.languages` | `['en-US']` only | **`locale` option** (native, worker-consistent — no JS getter) |
 
-> **Why so little hand-written JS?** Across v2.1/v2.2 the old fake-PluginArray, canvas-noise, hardcoded-`hardwareConcurrency`, permissions-override, `webdriver` delete, and `navigator.languages` getter were all removed — every one created a *detectable inconsistency* (own-property tells, worker mismatches, `undefined` webdriver, an `Illegal invocation` crash). v2.2 keeps exactly **two** active measures: strip Playwright's `__pwInitScripts` artifact, and enable rebrowser's Runtime-fix. Everything else is the genuine, self-consistent real browser. Less faking = more consistent = harder to detect.
+> **Why so little hand-written JS?** Across v2.1/v2.2 the old fake-PluginArray, canvas-noise, hardcoded-`hardwareConcurrency`, permissions-override, `webdriver` delete, and `navigator.languages` getter were all removed — every one created a *detectable inconsistency* (own-property tells, worker mismatches, `undefined` webdriver, an `Illegal invocation` crash). v3 keeps exactly **two** active measures on the Chrome engine: strip Playwright's `__pwInitScripts` artifact, and rely on patchright's baked-in Runtime-fix. Everything else is the genuine, self-consistent real browser. Less faking = more consistent = harder to detect.
 
 ## Prerequisites
 
@@ -48,7 +48,7 @@ google-chrome --version
 ### 1. Install
 
 ```bash
-npm init -y && npm install rebrowser-playwright
+npm init -y && npm install patchright
 ```
 
 ### 2. Create `stealth-test.mjs`
@@ -57,9 +57,9 @@ npm init -y && npm install rebrowser-playwright
 import os from 'node:os';
 import path from 'node:path';
 
-// Enable rebrowser's Runtime.enable fix BEFORE importing the library.
+// patchright patches are baked in — no env setup needed.
 process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE ??= 'addBinding';
-const { chromium } = await import('rebrowser-playwright');
+const { chromium } = await import('patchright');
 
 const browser = await chromium.launch({
   headless: false,                                  // headed = real GPU/canvas
@@ -155,7 +155,7 @@ It touches **nothing** on `navigator`. Everything else is delegated to the **rea
 
 Launch arg: `--disable-blink-features=AutomationControlled`. `--no-sandbox` is **opt-in** (`{ noSandbox: true }`) — it is both a security risk and an automation signal, so it is off by default.
 
-> Heavy SPAs (TikTok/IG/FB) may print non-fatal `[rebrowser-patches] cannot get world` warnings under `addBinding` mode — the page still loads. Switch to `REBROWSER_PATCHES_RUNTIME_FIX_MODE=alwaysIsolated` to silence them if needed.
+> patchright may print non-fatal world-access warnings on heavy SPAs — the page still loads.
 
 ## Scripts
 
@@ -168,7 +168,7 @@ Launch arg: `--disable-blink-features=AutomationControlled`. `--no-sandbox` is *
 - **`examples/ab-test.mjs`** — Side-by-side detected vs stealth comparison
 - **`examples/stealth-twitter-scrape.mjs`** — Twitter/X profile scraping
 
-> **Note**: `ab-test.mjs` requires both `rebrowser-playwright` AND `playwright`:
+> **Note**: `ab-test.mjs` requires both `patchright` AND `playwright`:
 > ```bash
 > npm install rebrowser-playwright playwright && npx playwright install chromium
 > ```

@@ -1,14 +1,14 @@
 {
   "name": "playwright-bot-bypass",
-  "version": "2.2.2",
+  "version": "3.0.0",
   "type": "module",
-  "description": "Bypass bot detection using rebrowser-playwright with stealth patches",
+  "description": "Bypass bot detection with patchright (Chrome) or Moli (CDP) engines",
   "scripts": {
     "test": "node scripts/bot-detection-test.mjs",
     "ab-test": "node examples/ab-test.mjs"
   },
   "dependencies": {
-    "rebrowser-playwright": "^1.52.0"
+    "patchright": "^1.64.3"
   },
   "optionalDependencies": {
     "playwright": "^1.52.0"

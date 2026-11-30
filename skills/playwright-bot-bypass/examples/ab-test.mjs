@@ -4,7 +4,7 @@
  * Compare bot detection between standard playwright and stealth mode
  *
  * Usage: node ab-test.mjs
- * Requires: npm install rebrowser-playwright playwright
+ * Requires: npm install patchright playwright
  */
 
 import os from 'node:os';
