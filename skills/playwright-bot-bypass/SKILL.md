@@ -1,7 +1,7 @@
 ---
 name: playwright-bot-bypass
 description: This skill should be used when the user asks to "bypass bot detection", "avoid CAPTCHA", "stealth browser automation", "undetected playwright", "bypass Google bot check", "rebrowser-playwright", "patchright", "moli", or needs to automate websites that detect and block bots.
-version: 2.2.0
+version: 2.3.0
 ---
 
 # Playwright Bot Bypass
@@ -25,7 +25,7 @@ Evasion comes from **three** layers, not one — most of it is the real browser,
 | `navigator.plugins` | Empty array | **headed real Chrome** (genuine PluginArray) — no JS fake |
 | `navigator.languages` | `['en-US']` only | **`locale` option** (native, worker-consistent — no JS getter) |
 
-> **Why so little hand-written JS?** Across v2.1/v2.2 the old fake-PluginArray, canvas-noise, hardcoded-`hardwareConcurrency`, permissions-override, `webdriver` delete, and `navigator.languages` getter were all removed — every one created a *detectable inconsistency* (own-property tells, worker mismatches, `undefined` webdriver, an `Illegal invocation` crash). v3 keeps exactly **two** active measures on the Chrome engine: strip Playwright's `__pwInitScripts` artifact, and rely on patchright's baked-in Runtime-fix. Everything else is the genuine, self-consistent real browser. Less faking = more consistent = harder to detect.
+> **Why so little hand-written JS?** Across v2.1/v2.2 the old fake-PluginArray, canvas-noise, hardcoded-`hardwareConcurrency`, permissions-override, `webdriver` delete, and `navigator.languages` getter were all removed — every one created a *detectable inconsistency* (own-property tells, worker mismatches, `undefined` webdriver, an `Illegal invocation` crash). v2.3 keeps exactly **two** active measures on the Chrome engine: strip Playwright's `__pwInitScripts` artifact, and rely on patchright's baked-in Runtime-fix. Everything else is the genuine, self-consistent real browser. Less faking = more consistent = harder to detect.
 
 ## Prerequisites
 
@@ -58,7 +58,6 @@ import os from 'node:os';
 import path from 'node:path';
 
 // patchright patches are baked in — no env setup needed.
-process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE ??= 'addBinding';
 const { chromium } = await import('patchright');
 
 const browser = await chromium.launch({
@@ -147,7 +146,7 @@ The template (v2.2) keeps the active surface to exactly **two** measures:
 | Measure | Why |
 |---------|-----|
 | Strip `window.__pwInitScripts` / `__playwright*` (init script, every nav) | Removes the deterministic `isPlaywright` signature detectors key on |
-| `REBROWSER_PATCHES_RUNTIME_FIX_MODE=addBinding` (auto-set before import) | Hides the CDP `Runtime.enable` headless leak |
+| patchright's baked-in Runtime-fix (no env var, no init script) | Hides the CDP `Runtime.enable` headless leak |
 
 It touches **nothing** on `navigator`. Everything else is delegated to the **real browser** (`channel:'chrome'` + headed): genuine User-Agent, WebGL/GPU renderer, canvas fingerprint, `PluginArray`, self-consistent permission/hardware values, and (via the `locale` option) native worker-consistent `navigator.languages` + Accept-Language.
 
@@ -170,49 +169,57 @@ Launch arg: `--disable-blink-features=AutomationControlled`. `--no-sandbox` is *
 
 > **Note**: `ab-test.mjs` requires both `patchright` AND `playwright`:
 > ```bash
-> npm install rebrowser-playwright playwright && npx playwright install chromium
+> npm install patchright playwright && npx playwright install chromium
 > ```
 
 All screenshots are saved to the OS temp directory (`os.tmpdir()`) — `/tmp` on macOS/Linux, `%TEMP%` on Windows.
 
-## Detection Coverage (measured 2026-06-10, macOS headed Chrome, v2.2)
+## Detection Coverage
 
-Honest, tested results. v2.2's artifact-strip + Runtime-fix flipped every fingerprint/automation detector to **pass**:
+Honest, tested results.
 
-| Detector | Result | Note |
-|----------|--------|------|
-| bot.sannysoft.com | ✅ all green | webdriver `false`, real WebGL/UA/plugins |
-| arh.antoinevastel.com/bots/areyouheadless | ✅ "not Chrome headless" | |
-| hmaker.github.io/selenium-detector | ✅ "Passing" | no chromedriver |
-| **bot-detector.rebrowser.net** | ✅ **0 red** | `__pwInitScripts` stripped, no Runtime leak, webdriver `false` |
-| **deviceandbrowserinfo.com/are_you_a_bot** | ✅ **"You are human!"** | `isBot:false`, `isPlaywright:false` |
-| **browserscan.net/bot-detection** | ✅ **"Normal"** | CDP test passes (Runtime-fix) |
-| **iphey.com** | ✅ **"Trustworthy"** | was "Unreliable" before v2.2 |
-| creepjs | ✅ 0% headless / 0% stealth | fuzzy "38% like headless" is not a detection |
-| nowsecure.nl (Cloudflare Turnstile) | ⚠️ interactive challenge shown | behavioral/IP gate — not a fingerprint check; not auto-passed |
+**Measured 2026-11-30** on the default Chrome engine (macOS, Apple M2; patchright 1.64.3 + Chrome 158). sannysoft via `scripts/bot-detection-test.mjs`, the rest by visiting each detector in a stealth page and reading its verdict.
 
-Reliability: **9/9** repeat runs clean (the `__pwInitScripts` strip held across every navigation).
+| Detector | Result |
+|----------|--------|
+| **bot.sannysoft.com** | ✅ all 6 colored rows pass; `navigator.webdriver false`; real Apple M2 WebGL |
+| **hmaker.github.io/selenium-detector** | ✅ "Passing" |
+| **deviceandbrowserinfo.com/are_you_a_bot** | ✅ "You are human!" (`isBot:false`, `isPlaywright:false`, `isAutomatedWithCDP:false`) |
+| **browserscan.net/bot-detection** | ✅ "Normal" |
+| **creepjs** | ✅ 0% headless / 0% stealth (fuzzy "38% like headless" is not a detection) |
+| **iphey.com** | ✅ "Trustworthy" |
+| **bot-detector.rebrowser.net** | ⚠️ **2 red: `documentInterception`, `storagePartitioning`** — see note below |
+| **arh.antoinevastel.com/bots/areyouheadless** | ⚠️ site returned **HTTP 502** today (could not verify) |
+| **nowsecure.nl** (Cloudflare Turnstile) | ⚠️ interactive Turnstile challenge shown — behavioral/IP gate, not a fingerprint check; not auto-passed |
+
+So **6 fingerprint detectors pass** today; rebrowser.net trips 2 red, Turnstile is a behavioral gate (not auto-passed), and areyouheadless was unreachable.
+
+> **Regression introduced by the patchright swap:** `bot-detector.rebrowser.net` now flags `documentInterception` ("This page arrived with no network protocol although data was transferred … Patchright does this on every `exposeFunction`") and `storagePartitioning`. The earlier rebrowser-playwright build was reported as 0 red. These two reds are real today; the "0 red" claim no longer holds.
 
 ### How v2.2 achieves this (and the one thing it can't fix)
 
-Two levers, both built into `createStealthBrowser()`:
-1. **Artifact strip** — an init script deletes `window.__pwInitScripts` / `__playwright*` (the deterministic `isPlaywright` signature) on every navigation.
-2. **`REBROWSER_PATCHES_RUNTIME_FIX_MODE=addBinding`** — set automatically before import; hides the CDP `Runtime.enable` leak.
+Two levers:
+1. **Artifact strip** — an init script in `createStealthBrowser()` deletes `window.__pwInitScripts` / `__playwright*` (the deterministic `isPlaywright` signature) on every navigation.
+2. **patchright's baked-in Runtime-fix** — hides the CDP `Runtime.enable` leak at the driver level, no env var needed.
 
-**The residual leak:** `window.__playwright_builtins__` is a separate, **non-configurable** Playwright global that cannot be deleted or redefined. None of the detectors above key on it today, but a future detector could. No rebrowser version (you're on the latest, 1.52.0) removes it — tracked upstream in [rebrowser-patches#110](https://github.com/rebrowser/rebrowser-patches/issues/110), open with no fix.
+**The residual leak:** `window.__playwright_builtins__` is a separate, **non-configurable** Playwright global that cannot be deleted or redefined. None of the detectors above key on it today, but a future detector could. patchright (1.64.3) does not remove it either — tracked upstream in [rebrowser-patches#110](https://github.com/rebrowser/rebrowser-patches/issues/110), open with no fix.
 
-> **Takeaway:** clean against fingerprint + automation-framework detection. Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch engines — **patchright** (drop-in) or **nodriver** (structurally avoids the whole CDP/automation-protocol class).
+> **Takeaway:** passes the fingerprint suites (sannysoft, deviceandbrowserinfo, browserscan, creepjs), but **not every automation-framework probe** — patchright trips `documentInterception` and `storagePartitioning` on rebrowser.net. Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch to **nodriver** (structurally avoids the whole CDP/automation-protocol class).
 
-### Real community sites (single logged-out load, residential IP, 2026-06-10)
+### Real community sites (single logged-out load, residential IP, measured 2026-11-30, Chrome engine)
 
-Tested whether real sites bot-block a v2.2 page load (NOT a login judgment):
+One load each on a residential IP. 🟢 content loaded, 🟡 content behind the standard logged-out login modal (not a bot block), 🔴 bot/CAPTCHA wall.
 
 | Site | Result |
 |------|--------|
-| Reddit, YouTube, Pinterest, Threads, X (direct URL), Quora, **TikTok** | 🟢 content fully loaded — no bot challenge, no CAPTCHA |
-| **Instagram, Facebook, LinkedIn** | 🟡 content shell loads behind the **standard logged-out login modal** — NOT a bot block / checkpoint / HTTP 999 |
+| X / Twitter (profile) | 🟢 profile + tweets loaded |
+| YouTube | 🟢 loaded |
+| TikTok (profile) | 🟢 loaded |
+| Google search | 🟢 results, no CAPTCHA |
+| Reddit | 🔴 "Prove your humanity" reCAPTCHA this run |
+| Instagram / Facebook / LinkedIn | 🟡 content behind the standard logged-out login modal |
 
-**Key result:** none returned a bot challenge or hard block. The "hardest" sites (IG/FB/LinkedIn) served the *normal logged-out human experience* (a login modal over visible content), which means the stealth passed as a real user. **Caveat:** this is one load each on a clean residential IP. At volume, IG/FB/LinkedIn enforce `datr`-cookie aging, HTTP 999, and rate limits — those are IP/account problems, not fingerprint problems, and this skill does not address them. TikTok's signed-API actions (beyond profile view) also still need a warmed session.
+**Key result:** most public pages loaded; the examples `stealth-google-search.mjs` reported "no CAPTCHA" and `stealth-twitter-scrape.mjs` loaded the `@github` profile with tweets. CAPTCHA-prone sites (Google, Reddit) are IP/behavioral gates that vary run to run — Reddit showed a humanity challenge on this run. **Caveat:** one load each; at volume IG/FB/LinkedIn enforce `datr`-cookie aging, HTTP 999 and rate limits, which this skill does not address.
 
 ## Limitations
 
@@ -221,7 +228,7 @@ Tested whether real sites bot-block a v2.2 page load (NOT a login judgment):
 - Some sites may still detect based on behavior patterns — use `humanDelay`, `humanType`, `simulateMouseMovement`
 - Does not bypass CAPTCHAs, only prevents triggering them
 - TLS/JA3 fingerprint is handled by `channel: 'chrome'` (uses real Chrome binary)
-- `__pwInitScripts` leak (see Detection Coverage) is unfixable at the skill level — it's inherent to rebrowser-playwright 1.52.0
+- `__playwright_builtins__` leak (see Detection Coverage) is unfixable at the skill level — it's inherent to patchright 1.64.3
 
 ## Python Support
 
@@ -256,7 +263,7 @@ result = subprocess.run(['node', 'stealth-script.mjs', query], capture_output=Tr
 
 | Problem | Fix |
 |---------|-----|
-| `ERR_MODULE_NOT_FOUND` | Run `npm install rebrowser-playwright` in the same directory as your script |
+| `ERR_MODULE_NOT_FOUND` | Run `npm install patchright` in the same directory as your script |
 | Browser not opening | Verify Chrome is installed (see Prerequisites) |
 | WebGL shows SwiftShader | You're effectively headless / GPU-less. Run **headed** (`headless: false`) with `channel: 'chrome'` on a machine with a real GPU; SwiftShader is the software fallback, not an import issue |
 | Still getting detected | Add `simulateMouseMovement()` and `humanDelay()` between actions |

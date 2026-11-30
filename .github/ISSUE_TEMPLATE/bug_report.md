@@ -15,7 +15,7 @@ A clear description of the bug.
 - OS:
 - Node.js version:
 - Browser/Chrome version:
-- Package: rebrowser-playwright / undetected-chromedriver
+- Package: patchright / undetected-chromedriver
 
 ## Steps to Reproduce
 

@@ -17,7 +17,7 @@ Thanks for your interest in contributing to playwright-bot-bypass!
 git clone https://github.com/YOUR_USERNAME/playwright-bot-bypass.git
 
 # Install dependencies
-npm install rebrowser-playwright
+npm install patchright
 
 # Run bot detection test
 node skills/playwright-bot-bypass/scripts/bot-detection-test.mjs

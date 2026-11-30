@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStealthBrowser, humanDelay, simulateMouseMovement } from '../scripts/stealth-template.mjs';
 
-const username = process.argv[2] || 'elonmusk';
+const username = process.argv[2] || 'github';
 
 async function scrapeTwitterProfile(username) {
   console.log(`Scraping @${username} profile...\n`);
