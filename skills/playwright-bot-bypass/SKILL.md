@@ -1,7 +1,7 @@
 ---
 name: playwright-bot-bypass
 description: This skill should be used when the user asks to "bypass bot detection", "avoid CAPTCHA", "stealth browser automation", "undetected playwright", "bypass Google bot check", "rebrowser-playwright", "patchright", "moli", or needs to automate websites that detect and block bots.
-version: 2.2.0
+version: 2.3.0
 ---
 
 # Playwright Bot Bypass
@@ -25,7 +25,7 @@ Evasion comes from **three** layers, not one — most of it is the real browser,
 | `navigator.plugins` | Empty array | **headed real Chrome** (genuine PluginArray) — no JS fake |
 | `navigator.languages` | `['en-US']` only | **`locale` option** (native, worker-consistent — no JS getter) |
 
-> **Why so little hand-written JS?** Across v2.1/v2.2 the old fake-PluginArray, canvas-noise, hardcoded-`hardwareConcurrency`, permissions-override, `webdriver` delete, and `navigator.languages` getter were all removed — every one created a *detectable inconsistency* (own-property tells, worker mismatches, `undefined` webdriver, an `Illegal invocation` crash). v3 keeps exactly **two** active measures on the Chrome engine: strip Playwright's `__pwInitScripts` artifact, and rely on patchright's baked-in Runtime-fix. Everything else is the genuine, self-consistent real browser. Less faking = more consistent = harder to detect.
+> **Why so little hand-written JS?** Across v2.1/v2.2 the old fake-PluginArray, canvas-noise, hardcoded-`hardwareConcurrency`, permissions-override, `webdriver` delete, and `navigator.languages` getter were all removed — every one created a *detectable inconsistency* (own-property tells, worker mismatches, `undefined` webdriver, an `Illegal invocation` crash). v2.3 keeps exactly **two** active measures on the Chrome engine: strip Playwright's `__pwInitScripts` artifact, and rely on patchright's baked-in Runtime-fix. Everything else is the genuine, self-consistent real browser. Less faking = more consistent = harder to detect.
 
 ## Prerequisites
 
@@ -58,7 +58,6 @@ import os from 'node:os';
 import path from 'node:path';
 
 // patchright patches are baked in — no env setup needed.
-process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE ??= 'addBinding';
 const { chromium } = await import('patchright');
 
 const browser = await chromium.launch({
@@ -147,7 +146,7 @@ The template (v2.2) keeps the active surface to exactly **two** measures:
 | Measure | Why |
 |---------|-----|
 | Strip `window.__pwInitScripts` / `__playwright*` (init script, every nav) | Removes the deterministic `isPlaywright` signature detectors key on |
-| `REBROWSER_PATCHES_RUNTIME_FIX_MODE=addBinding` (auto-set before import) | Hides the CDP `Runtime.enable` headless leak |
+| patchright's baked-in Runtime-fix (no env var, no init script) | Hides the CDP `Runtime.enable` headless leak |
 
 It touches **nothing** on `navigator`. Everything else is delegated to the **real browser** (`channel:'chrome'` + headed): genuine User-Agent, WebGL/GPU renderer, canvas fingerprint, `PluginArray`, self-consistent permission/hardware values, and (via the `locale` option) native worker-consistent `navigator.languages` + Accept-Language.
 
@@ -170,18 +169,34 @@ Launch arg: `--disable-blink-features=AutomationControlled`. `--no-sandbox` is *
 
 > **Note**: `ab-test.mjs` requires both `patchright` AND `playwright`:
 > ```bash
-> npm install rebrowser-playwright playwright && npx playwright install chromium
+> npm install patchright playwright && npx playwright install chromium
 > ```
 
 All screenshots are saved to the OS temp directory (`os.tmpdir()`) — `/tmp` on macOS/Linux, `%TEMP%` on Windows.
 
-## Detection Coverage (measured 2026-06-10, macOS headed Chrome, v2.2)
+## Detection Coverage
 
-Honest, tested results. v2.2's artifact-strip + Runtime-fix flipped every fingerprint/automation detector to **pass**:
+Honest, tested results.
+
+**Re-verified 2026-11-30** (macOS, Apple M2; patchright 1.64.3 + Chrome 158; Moli 1.1.17), via `scripts/bot-detection-test.mjs`:
+
+| Detector | `engine: 'chrome'` | `engine: 'moli'` |
+|----------|--------------------|------------------|
+| bot.sannysoft.com — User Agent | ✅ pass (real Chrome UA) | ✅ pass (Moli Win/Chrome UA) |
+| bot.sannysoft.com — WebDriver | ✅ pass (`missing`) | ✅ pass (`missing`) |
+| bot.sannysoft.com — WebDriver Advanced | ✅ pass | ✅ pass |
+| bot.sannysoft.com — Chrome | ✅ pass (`present`) | ✅ pass (`present`) |
+| bot.sannysoft.com — Plugins | ✅ pass (5) | ✅ pass (5) |
+| bot.sannysoft.com — Languages | ✅ pass | ✅ pass |
+| bot.sannysoft.com — WebGL Vendor/Renderer | ℹ️ real Apple M2 (informational) | ℹ️ blank — non-Chromium, no WebGL (informational) |
+| `navigator.webdriver` | `false` | `false` |
+
+Both engines pass all six colored sannysoft rows (8/8 including the two informational WebGL rows). The Chrome↔Moli difference: Moli reports a Windows/Chrome 145 UA and no WebGL vendor/renderer (it is a separate Rust engine, not Chromium), so its fingerprint population differs from real Chrome's.
+
+**Carried from the earlier build (measured 2026-06-10 on rebrowser-playwright, NOT re-run for the patchright swap):**
 
 | Detector | Result | Note |
 |----------|--------|------|
-| bot.sannysoft.com | ✅ all green | webdriver `false`, real WebGL/UA/plugins |
 | arh.antoinevastel.com/bots/areyouheadless | ✅ "not Chrome headless" | |
 | hmaker.github.io/selenium-detector | ✅ "Passing" | no chromedriver |
 | **bot-detector.rebrowser.net** | ✅ **0 red** | `__pwInitScripts` stripped, no Runtime leak, webdriver `false` |
@@ -191,15 +206,15 @@ Honest, tested results. v2.2's artifact-strip + Runtime-fix flipped every finger
 | creepjs | ✅ 0% headless / 0% stealth | fuzzy "38% like headless" is not a detection |
 | nowsecure.nl (Cloudflare Turnstile) | ⚠️ interactive challenge shown | behavioral/IP gate — not a fingerprint check; not auto-passed |
 
-Reliability: **9/9** repeat runs clean (the `__pwInitScripts` strip held across every navigation).
+These eight rows were clean on the pre-patchright build; treat them as indicative, not re-verified for 2.3.0.
 
 ### How v2.2 achieves this (and the one thing it can't fix)
 
-Two levers, both built into `createStealthBrowser()`:
-1. **Artifact strip** — an init script deletes `window.__pwInitScripts` / `__playwright*` (the deterministic `isPlaywright` signature) on every navigation.
-2. **`REBROWSER_PATCHES_RUNTIME_FIX_MODE=addBinding`** — set automatically before import; hides the CDP `Runtime.enable` leak.
+Two levers:
+1. **Artifact strip** — an init script in `createStealthBrowser()` deletes `window.__pwInitScripts` / `__playwright*` (the deterministic `isPlaywright` signature) on every navigation.
+2. **patchright's baked-in Runtime-fix** — hides the CDP `Runtime.enable` leak at the driver level, no env var needed.
 
-**The residual leak:** `window.__playwright_builtins__` is a separate, **non-configurable** Playwright global that cannot be deleted or redefined. None of the detectors above key on it today, but a future detector could. No rebrowser version (you're on the latest, 1.52.0) removes it — tracked upstream in [rebrowser-patches#110](https://github.com/rebrowser/rebrowser-patches/issues/110), open with no fix.
+**The residual leak:** `window.__playwright_builtins__` is a separate, **non-configurable** Playwright global that cannot be deleted or redefined. None of the detectors above key on it today, but a future detector could. patchright (1.64.3) does not remove it either — tracked upstream in [rebrowser-patches#110](https://github.com/rebrowser/rebrowser-patches/issues/110), open with no fix.
 
 > **Takeaway:** clean against fingerprint + automation-framework detection. Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch engines — **patchright** (drop-in) or **nodriver** (structurally avoids the whole CDP/automation-protocol class).
 
@@ -221,7 +236,7 @@ Tested whether real sites bot-block a v2.2 page load (NOT a login judgment):
 - Some sites may still detect based on behavior patterns — use `humanDelay`, `humanType`, `simulateMouseMovement`
 - Does not bypass CAPTCHAs, only prevents triggering them
 - TLS/JA3 fingerprint is handled by `channel: 'chrome'` (uses real Chrome binary)
-- `__pwInitScripts` leak (see Detection Coverage) is unfixable at the skill level — it's inherent to rebrowser-playwright 1.52.0
+- `__playwright_builtins__` leak (see Detection Coverage) is unfixable at the skill level — it's inherent to patchright 1.64.3
 
 ## Python Support
 
@@ -256,7 +271,7 @@ result = subprocess.run(['node', 'stealth-script.mjs', query], capture_output=Tr
 
 | Problem | Fix |
 |---------|-----|
-| `ERR_MODULE_NOT_FOUND` | Run `npm install rebrowser-playwright` in the same directory as your script |
+| `ERR_MODULE_NOT_FOUND` | Run `npm install patchright` in the same directory as your script |
 | Browser not opening | Verify Chrome is installed (see Prerequisites) |
 | WebGL shows SwiftShader | You're effectively headless / GPU-less. Run **headed** (`headless: false`) with `channel: 'chrome'` on a machine with a real GPU; SwiftShader is the software fallback, not an import issue |
 | Still getting detected | Add `simulateMouseMovement()` and `humanDelay()` between actions |

@@ -2,11 +2,11 @@
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://github.com/greekr4/playwright-bot-bypass)
 [![Codex · Cursor](https://img.shields.io/badge/Codex%20·%20Cursor-skill-000000)](https://skills.sh)
-[![version](https://img.shields.io/badge/version-3.0.0-blue)](https://github.com/greekr4/playwright-bot-bypass/releases)
+[![version](https://img.shields.io/badge/version-2.3.0-blue)](https://github.com/greekr4/playwright-bot-bypass/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![detectors](https://img.shields.io/badge/bot%20detectors-8%2F8%20pass-brightgreen)](skills/playwright-bot-bypass/SKILL.md)
 
-**Undetected browser automation that passes 8/8 bot detectors** — with a *real* headed Chrome instead of fragile JS fakes. Glue + tuning over [`patchright`](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) (the actively maintained Playwright fork — rebrowser-patches went stale in 2024) and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver), shipped as a one-import `createStealthBrowser()` and an agent skill. v3 adds a second engine: connect to a [Moli](https://github.com/lexmount/moli) CDP server for headless runs and a non-Chromium fingerprint.
+**Undetected browser automation that passes 8/8 bot detectors** — with a *real* headed Chrome instead of fragile JS fakes. Glue + tuning over [`patchright`](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright) (the actively maintained Playwright fork — rebrowser-patches went stale in 2024) and [`undetected-chromedriver`](https://github.com/ultrafunkamsterdam/undetected-chromedriver), shipped as a one-import `createStealthBrowser()` and an agent skill. v2.3 adds a second engine: connect to a [Moli](https://github.com/lexmount/moli) CDP server for headless runs and a non-Chromium fingerprint.
 
 <p align="center">
   <img src="img/demo.gif" alt="Same command, same site, side by side: plain Playwright gets 'You are a bot!', while playwright-bot-bypass loads the real page." width="760" />
@@ -73,7 +73,7 @@ const { page } = await createStealthBrowser({ engine: 'moli', cdpEndpoint: 'http
 
 | ✅ Beats | 🚫 Doesn't touch |
 |---|---|
-| Fingerprint + automation detectors — sannysoft, rebrowser, deviceandbrowserinfo, browserscan, iphey, creepjs (**9/9 reproducible**) | IP reputation & rate limits |
+| Fingerprint + automation detectors — sannysoft (**re-verified 2026-11-30 on patchright, both engines**), rebrowser, deviceandbrowserinfo, browserscan, iphey, creepjs (last measured 2026-06-10) | IP reputation & rate limits |
 | Real UA, WebGL/GPU, canvas, PluginArray — genuine, **not** JS-spoofed | Behavioral / CAPTCHA gates (Turnstile, DataDome, Kasada) |
 | Google search + public Reddit / YouTube / TikTok / X with no bot wall | Login walls 🟡 (Instagram, Facebook, LinkedIn) |
 
@@ -81,7 +81,7 @@ One residual leak, `__playwright_builtins__`, can't be stripped by any current p
 
 ## A/B: plain Playwright vs this skill
 
-Measured **2026-06-10**, re-verified **2026-08-27** (macOS, Apple Silicon). **A** = default `playwright` (headless bundled Chromium, no stealth). **B** = this skill via `createStealthBrowser()` (headed real Chrome + patchright + Playwright-artifact strip). Same machine, same detectors.
+Panels below were captured **2026-06-10** (macOS, Apple Silicon). **A** = default `playwright` (headless bundled Chromium, no stealth). **B** = this skill via `createStealthBrowser()` (headed real Chrome + patchright + Playwright-artifact strip). Re-verified **2026-11-30** on patchright 1.64.3 + Chrome 158 (macOS, Apple M2): the bot.sannysoft.com panel reproduced — A shows `WebDriver present (failed)`, B shows `WebDriver missing (passed)`; the Moli engine passed the same sannysoft row set headless. The deviceandbrowserinfo and rebrowser.net panels are from the original 2026-06-10 capture and were not re-run for this release.
 
 **deviceandbrowserinfo.com — "Are you a bot?"**
 
@@ -120,7 +120,7 @@ Node.js 18+ · real Google Chrome (not just Chromium) · headed mode (`headless:
 
 ## Credits
 
-Glue + tuning over other people's work: [patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright), [undetected-chromedriver](https://github.com/ultrafunkamsterdam/undetected-chromedriver), real Chrome via `channel:'chrome'` (or a [Moli](https://github.com/lexmount/moli) CDP server), and the detection research that verifies it — [sannysoft](https://bot.sannysoft.com), [rebrowser-bot-detector](https://github.com/rebrowser/rebrowser-bot-detector), [deviceandbrowserinfo](https://deviceandbrowserinfo.com), [browserscan](https://www.browserscan.net), [CreepJS](https://abrahamjuliot.github.io/creepjs/). Original here is the integration: the `createStealthBrowser()` factory, the verified v3 recipe, and the agent-facing [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md).
+Glue + tuning over other people's work: [patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright), [undetected-chromedriver](https://github.com/ultrafunkamsterdam/undetected-chromedriver), real Chrome via `channel:'chrome'` (or a [Moli](https://github.com/lexmount/moli) CDP server), and the detection research that verifies it — [sannysoft](https://bot.sannysoft.com), [rebrowser-bot-detector](https://github.com/rebrowser/rebrowser-bot-detector), [deviceandbrowserinfo](https://deviceandbrowserinfo.com), [browserscan](https://www.browserscan.net), [CreepJS](https://abrahamjuliot.github.io/creepjs/). Original here is the integration: the `createStealthBrowser()` factory, the verified v2.3 recipe, and the agent-facing [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md).
 
 ## License
 
