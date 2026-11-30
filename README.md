@@ -69,19 +69,25 @@ import { createStealthBrowser } from './scripts/stealth-template.mjs';
 const { page } = await createStealthBrowser({ engine: 'moli', cdpEndpoint: 'http://127.0.0.1:9222' });
 ```
 
+Measured 2026-11-30, the engines do not behave identically on CAPTCHA-prone sites. Moli reports a Windows/Chrome UA and no WebGL vendor/renderer. On the same residential IP, Chrome passed Google search but hit a Reddit humanity challenge, while Moli passed Reddit but hit Google's "unusual traffic" block. Those are IP/behavioral gates and vary run to run. Full site-by-engine table is in [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md).
+
 ## What it beats — and what it doesn't
 
 | ✅ Beats | 🚫 Doesn't touch |
 |---|---|
-| Fingerprint + automation detectors — sannysoft (**re-verified 2026-11-30 on patchright, both engines**), rebrowser, deviceandbrowserinfo, browserscan, iphey, creepjs (last measured 2026-06-10) | IP reputation & rate limits |
+| Fingerprint suites (**measured 2026-11-30, both engines**): sannysoft, deviceandbrowserinfo, browserscan, creepjs, selenium-detector all pass | IP reputation & rate limits |
 | Real UA, WebGL/GPU, canvas, PluginArray — genuine, **not** JS-spoofed | Behavioral / CAPTCHA gates (Turnstile, DataDome, Kasada) |
-| Google search + public Reddit / YouTube / TikTok / X with no bot wall | Login walls 🟡 (Instagram, Facebook, LinkedIn) |
+| Public YouTube / TikTok / X profiles load; login-wall sites (IG/FB/LinkedIn) serve content behind the normal logged-out modal | **rebrowser.net automation probes**: patchright trips `documentInterception` + `storagePartitioning` on the Chrome engine (2 red, 2026-11-30) |
 
 One residual leak, `__playwright_builtins__`, can't be stripped by any current patch fork. Full measured matrix → [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md).
 
 ## A/B: plain Playwright vs this skill
 
-Panels below were captured **2026-06-10** (macOS, Apple Silicon). **A** = default `playwright` (headless bundled Chromium, no stealth). **B** = this skill via `createStealthBrowser()` (headed real Chrome + patchright + Playwright-artifact strip). Re-verified **2026-11-30** on patchright 1.64.3 + Chrome 158 (macOS, Apple M2): the bot.sannysoft.com panel reproduced — A shows `WebDriver present (failed)`, B shows `WebDriver missing (passed)`; the Moli engine passed the same sannysoft row set headless. The deviceandbrowserinfo and rebrowser.net panels are from the original 2026-06-10 capture and were not re-run for this release.
+Panels below were captured **2026-06-10** (macOS, Apple Silicon). **A** = default `playwright` (headless bundled Chromium, no stealth). **B** = this skill via `createStealthBrowser()` (headed real Chrome + patchright + Playwright-artifact strip). Re-checked **2026-11-30** on patchright 1.64.3 + Chrome 158 (macOS, Apple M2):
+
+- **bot.sannysoft.com**: panel reproduced. A shows `WebDriver present (failed)`, B shows `WebDriver missing (passed)`. Moli engine passes the same row set headless.
+- **deviceandbrowserinfo.com**: B still "You are human!" on both engines.
+- **bot-detector.rebrowser.net**: the "all green" B panel below **no longer holds** on patchright. The Chrome engine now trips 2 red rows (`documentInterception`, `storagePartitioning`). See [`SKILL.md`](skills/playwright-bot-bypass/SKILL.md) Detection Coverage.
 
 **deviceandbrowserinfo.com — "Are you a bot?"**
 
@@ -94,8 +100,8 @@ Panels below were captured **2026-06-10** (macOS, Apple Silicon). **A** = defaul
 
 | A · plain Playwright | B · this skill |
 |:---:|:---:|
-| ![A: red flags](img/ab-rebrowser-before.png) | ![B: all green](img/ab-rebrowser-after.png) |
-| 🔴 `navigatorWebdriver = true` | 🟢 all green — `webdriver false`, no `__pwInitScripts`, no Runtime leak |
+| ![A: red flags](img/ab-rebrowser-before.png) | ![B: 2026-06-10 capture](img/ab-rebrowser-after.png) |
+| 🔴 `navigatorWebdriver = true` | `webdriver false`, no `__pwInitScripts`, no Runtime leak — but on patchright (2026-11-30) `documentInterception` + `storagePartitioning` now show red |
 
 **bot.sannysoft.com — fingerprint suite**
 

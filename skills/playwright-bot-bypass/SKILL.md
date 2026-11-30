@@ -178,35 +178,23 @@ All screenshots are saved to the OS temp directory (`os.tmpdir()`) — `/tmp` on
 
 Honest, tested results.
 
-**Re-verified 2026-11-30** (macOS, Apple M2; patchright 1.64.3 + Chrome 158; Moli 1.1.17), via `scripts/bot-detection-test.mjs`:
+**Measured 2026-11-30** on both engines (macOS, Apple M2; patchright 1.64.3 + Chrome 158; Moli 1.1.17). sannysoft via `scripts/bot-detection-test.mjs`, the rest by visiting each detector in a stealth page and reading its verdict.
 
 | Detector | `engine: 'chrome'` | `engine: 'moli'` |
 |----------|--------------------|------------------|
-| bot.sannysoft.com — User Agent | ✅ pass (real Chrome UA) | ✅ pass (Moli Win/Chrome UA) |
-| bot.sannysoft.com — WebDriver | ✅ pass (`missing`) | ✅ pass (`missing`) |
-| bot.sannysoft.com — WebDriver Advanced | ✅ pass | ✅ pass |
-| bot.sannysoft.com — Chrome | ✅ pass (`present`) | ✅ pass (`present`) |
-| bot.sannysoft.com — Plugins | ✅ pass (5) | ✅ pass (5) |
-| bot.sannysoft.com — Languages | ✅ pass | ✅ pass |
-| bot.sannysoft.com — WebGL Vendor/Renderer | ℹ️ real Apple M2 (informational) | ℹ️ blank — non-Chromium, no WebGL (informational) |
-| `navigator.webdriver` | `false` | `false` |
+| **bot.sannysoft.com** | ✅ all 6 colored rows pass; `navigator.webdriver false`; real Apple M2 WebGL | ✅ all 6 colored rows pass; `navigator.webdriver false`; WebGL vendor/renderer blank (non-Chromium) |
+| **hmaker.github.io/selenium-detector** | ✅ "Passing" | ✅ "Passing" |
+| **deviceandbrowserinfo.com/are_you_a_bot** | ✅ "You are human!" (`isBot:false`, `isPlaywright:false`, `isAutomatedWithCDP:false`) | ✅ "You are human!" (`isBot:false`) |
+| **browserscan.net/bot-detection** | ✅ "Normal" | ✅ "Normal" |
+| **creepjs** | ✅ 0% headless / 0% stealth (fuzzy "38% like headless" is not a detection) | ✅ 0% headless / 0% stealth |
+| **bot-detector.rebrowser.net** | ⚠️ **2 red: `documentInterception`, `storagePartitioning`** — see note below | loaded; `runtimeEnableLeak` / `navigatorWebdriver` / `pwInitScripts` / `platformMismatch` rows green, but the page's JS did not settle enough to extract a reliable full red-count under Moli (not confirmed clean) |
+| **iphey.com** | ✅ "Trustworthy" | ⚠️ test still computing at capture time (inconclusive this run) |
+| **arh.antoinevastel.com/bots/areyouheadless** | ⚠️ site returned **HTTP 502** today (could not verify) | ⚠️ HTTP 502 (could not verify) |
+| **nowsecure.nl** (Cloudflare Turnstile) | ⚠️ interactive Turnstile challenge shown — behavioral/IP gate, not a fingerprint check; not auto-passed | ⚠️ interactive Turnstile challenge shown |
 
-Both engines pass all six colored sannysoft rows (8/8 including the two informational WebGL rows). The Chrome↔Moli difference: Moli reports a Windows/Chrome 145 UA and no WebGL vendor/renderer (it is a separate Rust engine, not Chromium), so its fingerprint population differs from real Chrome's.
+> **Regression introduced by the patchright swap:** on the Chrome engine, `bot-detector.rebrowser.net` now flags `documentInterception` ("This page arrived with no network protocol although data was transferred … Patchright does this on every `exposeFunction`") and `storagePartitioning`. The earlier rebrowser-playwright build was reported as 0 red. These two reds are real today; the "0 red" claim no longer holds for the Chrome engine. The Moli path does not use `exposeFunction`/route interception (the artifact-strip init script is omitted there), so it is unlikely to trip `documentInterception`, but this run could not extract Moli's full red-count to confirm.
 
-**Carried from the earlier build (measured 2026-06-10 on rebrowser-playwright, NOT re-run for the patchright swap):**
-
-| Detector | Result | Note |
-|----------|--------|------|
-| arh.antoinevastel.com/bots/areyouheadless | ✅ "not Chrome headless" | |
-| hmaker.github.io/selenium-detector | ✅ "Passing" | no chromedriver |
-| **bot-detector.rebrowser.net** | ✅ **0 red** | `__pwInitScripts` stripped, no Runtime leak, webdriver `false` |
-| **deviceandbrowserinfo.com/are_you_a_bot** | ✅ **"You are human!"** | `isBot:false`, `isPlaywright:false` |
-| **browserscan.net/bot-detection** | ✅ **"Normal"** | CDP test passes (Runtime-fix) |
-| **iphey.com** | ✅ **"Trustworthy"** | was "Unreliable" before v2.2 |
-| creepjs | ✅ 0% headless / 0% stealth | fuzzy "38% like headless" is not a detection |
-| nowsecure.nl (Cloudflare Turnstile) | ⚠️ interactive challenge shown | behavioral/IP gate — not a fingerprint check; not auto-passed |
-
-These eight rows were clean on the pre-patchright build; treat them as indicative, not re-verified for 2.3.0.
+The Chrome↔Moli difference beyond the above: Moli reports a Windows/Chrome 145 UA and no WebGL vendor/renderer (it is a separate Rust engine, not Chromium), so its fingerprint population differs from real Chrome's.
 
 ### How v2.2 achieves this (and the one thing it can't fix)
 
@@ -216,18 +204,24 @@ Two levers:
 
 **The residual leak:** `window.__playwright_builtins__` is a separate, **non-configurable** Playwright global that cannot be deleted or redefined. None of the detectors above key on it today, but a future detector could. patchright (1.64.3) does not remove it either — tracked upstream in [rebrowser-patches#110](https://github.com/rebrowser/rebrowser-patches/issues/110), open with no fix.
 
-> **Takeaway:** clean against fingerprint + automation-framework detection. Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch engines — **patchright** (drop-in) or **nodriver** (structurally avoids the whole CDP/automation-protocol class).
+> **Takeaway:** passes the fingerprint suites (sannysoft, deviceandbrowserinfo, browserscan, creepjs) on both engines, but **not every automation-framework probe** — patchright trips `documentInterception` and `storagePartitioning` on rebrowser.net (Chrome engine). Still **not** a guaranteed bypass for behavioral/IP systems (Cloudflare Turnstile, DataDome, Kasada) or login walls. For those, add residential IPs + real interaction, or switch engines — **patchright** (drop-in) or **nodriver** (structurally avoids the whole CDP/automation-protocol class).
 
-### Real community sites (single logged-out load, residential IP, 2026-06-10)
+### Real community sites (single logged-out load, residential IP, measured 2026-11-30, both engines)
 
-Tested whether real sites bot-block a v2.2 page load (NOT a login judgment):
+One load each per engine on the same residential IP. 🟢 content loaded, 🟡 content behind the standard logged-out login modal (not a bot block), 🔴 bot/CAPTCHA wall.
 
-| Site | Result |
-|------|--------|
-| Reddit, YouTube, Pinterest, Threads, X (direct URL), Quora, **TikTok** | 🟢 content fully loaded — no bot challenge, no CAPTCHA |
-| **Instagram, Facebook, LinkedIn** | 🟡 content shell loads behind the **standard logged-out login modal** — NOT a bot block / checkpoint / HTTP 999 |
+| Site | `engine: 'chrome'` | `engine: 'moli'` |
+|------|--------------------|------------------|
+| Google search | 🟢 results, no CAPTCHA | 🔴 "unusual traffic" reCAPTCHA |
+| X / Twitter (profile) | 🟢 profile + tweets loaded | 🟢 profile + tweets loaded |
+| Reddit | 🔴 "Prove your humanity" reCAPTCHA | 🟢 subreddit content loaded |
+| YouTube | 🟢 loaded | 🟢 loaded |
+| TikTok (profile) | 🟢 loaded | 🟢 loaded |
+| Instagram | 🟡 login modal over content | 🟡 login modal over content |
+| Facebook | 🟡 login modal over content | 🟡 login modal over content |
+| LinkedIn | 🟡 login/join over content | 🟡 login/join over content |
 
-**Key result:** none returned a bot challenge or hard block. The "hardest" sites (IG/FB/LinkedIn) served the *normal logged-out human experience* (a login modal over visible content), which means the stealth passed as a real user. **Caveat:** this is one load each on a clean residential IP. At volume, IG/FB/LinkedIn enforce `datr`-cookie aging, HTTP 999, and rate limits — those are IP/account problems, not fingerprint problems, and this skill does not address them. TikTok's signed-API actions (beyond profile view) also still need a warmed session.
+**Key result:** the two engines did not agree, and the disagreement was on the two CAPTCHA-prone sites. This run, Chrome passed Google but hit a Reddit humanity challenge, while Moli passed Reddit but hit Google's "unusual traffic" block. These are **IP / behavioral / session** gates, not fingerprint checks, and they vary run to run on the same IP. The examples `stealth-google-search.mjs` (Chrome) also reported "no CAPTCHA" and `stealth-twitter-scrape.mjs` (Chrome) loaded @elonmusk with tweets. **Caveat:** one load each; at volume IG/FB/LinkedIn enforce `datr`-cookie aging, HTTP 999 and rate limits, which this skill does not address.
 
 ## Limitations
 
